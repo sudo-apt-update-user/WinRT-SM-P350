@@ -3,6 +3,7 @@
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 d0315e90a3e478c620c22594b1946aae0dd5ffaad641b33570f3f7f1b7305d2b  uefi-sm-p350-smp-release.img
 3543e6c534b4a830e92baa5e477b3502d979550faab5ba3009f7dcaf14e3f0a5  uefi-sm-p350-up-debug.img
+720f2561b7f4b5738b955f030e44b3050c0c31a42157ebd587213243411f0d1c  uefi-sm-p350-up-minimal.img
 3ae5a99d1485280bc1bf3ff584a035a946edeeb7e8b7e428ff1af40555325c3c  uefi-sm-p350-up-release.img
 3d52e3f99e18afd98cb78af9accea69a51cc32a1b86fb64787bc6ec47457b0cb  lk2nd-sm-p350-odin-boot.tar
 dcac4f67e679ca19511a9da63fa2d614a4a7479d242a45203a55b977def2caa3  lk2nd-sm-p350-odin-recovery.tar
