@@ -193,6 +193,7 @@ def build_bcd_tree(
     if bootlog:
         loader_elems.append(("26000090", RegValue.bcd_bool(True)))  # bootlog = yes
     if sos:
+        loader_elems.append(("250000f0", RegValue.bcd_u64(0)))  # bootux = Disabled (texto visible)
         loader_elems.append(("26000091", RegValue.bcd_bool(True)))  # sos = yes
     add_object(DEFAULT_LOADER_GUID, 0x10200003, loader_elems)
 
