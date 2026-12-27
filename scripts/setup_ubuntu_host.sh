@@ -10,9 +10,14 @@ if [[ "${1:-}" == "--with-build-deps" ]]; then
   WITH_BUILD_DEPS=1
 fi
 
+SUDO=""
+if [[ "$(id -u)" -ne 0 ]]; then
+  SUDO="sudo"
+fi
+
 echo "==> [1/3] Actualizando índices APT e instalando herramientas de flasheo y microSD..."
-sudo apt-get update
-sudo apt-get install -y \
+${SUDO} apt-get update
+${SUDO} apt-get install -y \
   heimdall-flash \
   adb \
   fastboot \
@@ -29,22 +34,38 @@ sudo apt-get install -y \
 
 if [[ "${WITH_BUILD_DEPS}" -eq 1 ]]; then
   echo "==> [1b/3] Instalando toolchain ARM32 para recompilar lk2nd y EDK2 desde fuente..."
-  sudo apt-get install -y \
-    build-essential \
-    crossbuild-essential-armel \
-    gcc-arm-none-eabi \
-    acpica-tools \
-    device-tree-compiler \
-    nasm \
-    uuid-dev \
-    bc \
-    flex \
-    bison \
+  BUILD_PKGS=(
+    build-essential
+    gcc-arm-none-eabi
+    acpica-tools
+    device-tree-compiler
+    nasm
+    uuid-dev
+    bc
+    flex
+    bison
     libssl-dev
+  )
+  # Ubuntu 24.10+ eliminó armel; detectar automáticamente el compilador ARM32 instalable
+  ARM_CROSS_PKG=""
+  for cand in gcc-arm-linux-gnueabi crossbuild-essential-armel gcc-arm-linux-gnueabihf crossbuild-essential-armhf; do
+    CAND_VER="$(LC_ALL=C apt-cache policy "${cand}" 2>/dev/null | awk '/Candidate:/{print $2}')"
+    if [[ -n "${CAND_VER}" && "${CAND_VER}" != "(none)" ]]; then
+      ARM_CROSS_PKG="${cand}"
+      break
+    fi
+  done
+  if [[ -n "${ARM_CROSS_PKG}" ]]; then
+    echo "  [+] Cross-compilador ARM32 seleccionado: ${ARM_CROSS_PKG}"
+    BUILD_PKGS+=("${ARM_CROSS_PKG}")
+  else
+    echo "  [INFO] No se encontró gcc-arm-linux-*; se usará gcc-arm-none-eabi."
+  fi
+  ${SUDO} apt-get install -y "${BUILD_PKGS[@]}"
 fi
 
 echo "==> [2/3] Configurando reglas udev para Samsung SM-P350 (Download Mode + lk2nd Fastboot)..."
-sudo tee /etc/udev/rules.d/51-sm-p350.rules >/dev/null <<'EOF'
+${SUDO} tee /etc/udev/rules.d/51-sm-p350.rules >/dev/null <<'EOF'
 # Samsung Download Mode (Odin / Heimdall)
 SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", ATTR{idProduct}=="685d", MODE="0666", GROUP="plugdev", TAG+="uaccess"
 SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", ATTR{idProduct}=="6860", MODE="0666", GROUP="plugdev", TAG+="uaccess"
@@ -55,8 +76,8 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", ATTR{idProduct}=="4ee0", MODE="0666", 
 SUBSYSTEM=="usb", ATTR{idVendor}=="05c6", ATTR{idProduct}=="9008", MODE="0666", GROUP="plugdev", TAG+="uaccess"
 EOF
 
-sudo udevadm control --reload-rules
-sudo udevadm trigger
+${SUDO} udevadm control --reload-rules
+${SUDO} udevadm trigger
 
 echo "==> [3/3] Verificando binarios instalados..."
 for bin in heimdall fastboot sgdisk mkfs.vfat mkfs.ntfs wimapply python3; do

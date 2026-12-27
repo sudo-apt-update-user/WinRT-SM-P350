@@ -36,7 +36,16 @@ export WORKSPACE="${WORKSPACE_DIR}"
 export EDK_TOOLS_PATH="${EDK2_DIR}/BaseTools"
 export CONF_PATH="${EDK2_DIR}/Conf"
 export PACKAGES_PATH="${EDK2_DIR}:${EDK2_PLATFORMS_DIR}:${ROOT_DIR}/uefi"
-export GCC5_ARM_PREFIX="arm-linux-gnueabi-"
+if [[ -z "${GCC5_ARM_PREFIX:-}" ]]; then
+  for pfx in arm-linux-gnueabi- arm-linux-gnueabihf- arm-none-eabi-; do
+    if command -v "${pfx}gcc" >/dev/null 2>&1; then
+      export GCC5_ARM_PREFIX="${pfx}"
+      break
+    fi
+  done
+fi
+export GCC5_ARM_PREFIX="${GCC5_ARM_PREFIX:-arm-linux-gnueabi-}"
+echo "    Using ARM toolchain prefix: ${GCC5_ARM_PREFIX}"
 
 # edksetup.sh requires unset/relaxed nounset
 set +u
