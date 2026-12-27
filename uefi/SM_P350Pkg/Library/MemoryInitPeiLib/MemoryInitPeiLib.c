@@ -55,7 +55,8 @@ VOID AddHob(PARM_MEMORY_REGION_DESCRIPTOR_EX Desc)
   BuildResourceDescriptorHob(
       Desc->ResourceType, Desc->ResourceAttribute, Desc->Address, Desc->Length);
 
-  if (Desc->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY ||
+  if ((Desc->ResourceType == EFI_RESOURCE_SYSTEM_MEMORY &&
+       Desc->MemoryType != EfiConventionalMemory) ||
       Desc->MemoryType == EfiRuntimeServicesData)
   {
     BuildMemoryAllocationHob(Desc->Address, Desc->Length, Desc->MemoryType);
@@ -93,7 +94,8 @@ MemoryPeim(IN EFI_PHYSICAL_ADDRESS UefiMemoryBase, IN UINT64 UefiMemorySize)
   ASSERT(PcdGet64(PcdSystemMemorySize) != 0);
 
   // Run through each memory descriptor
-  while (MemoryDescriptorEx->Length != 0) {
+  while (MemoryDescriptorEx->Length != 0 &&
+         MemoryDescriptorEx->Address != (EFI_PHYSICAL_ADDRESS)0xFFFFFFFF) {
     switch (MemoryDescriptorEx->HobOption) {
     case AddMem:
     case AddDev:

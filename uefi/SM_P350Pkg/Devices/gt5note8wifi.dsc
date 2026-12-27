@@ -23,6 +23,8 @@
   # UEFI Pool at 0x90000000 (64 MB), clear of cont_splash & Samsung TIMA/TZ
   gSM_P350PkgTokenSpaceGuid.PcdPreAllocatedMemorySize|0x10000000
   gSM_P350PkgTokenSpaceGuid.PcdUefiMemPoolSize|0x04000000
+  gEmbeddedTokenSpaceGuid.PcdPrePiStackBase|0x93FC0000
+  gEmbeddedTokenSpaceGuid.PcdPrePiStackSize|0x00040000
 
   # Display Framebuffer: 768x1024 BGRX32 in Samsung cont_splash_mem (0x83000000)
   gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferAddress|0x83000000

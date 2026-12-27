@@ -53,7 +53,7 @@ ArmPlatformGetVirtualMemoryMap (
 
     ZeroMem (mVirtualMemoryTable, sizeof (mVirtualMemoryTable));
 
-    while (Desc->Address != (EFI_PHYSICAL_ADDRESS)0xFFFFFFFF) {
+    while (Desc->Length != 0 && Desc->Address != (EFI_PHYSICAL_ADDRESS)0xFFFFFFFF) {
         switch (Desc->HobOption) {
             case AddMem:
             case AddDev:

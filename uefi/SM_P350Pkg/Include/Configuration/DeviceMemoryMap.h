@@ -141,12 +141,12 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
         AddMem, EfiConventionalMemory
     },
 
-    /* 0x90000000 - 0x93FFFFFF (64 MB): UEFI Memory Pool + Stack (declared in PrePi HOB) */
+    /* 0x90000000 - 0x93FFFFFF (64 MB): UEFI Memory Pool + Stack (PHIT Resource HOB for DxeCore) */
     {
         0x90000000, 0x04000000,
         EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
         ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
-        NoHob, EfiConventionalMemory
+        AddMem, EfiConventionalMemory
     },
 
     /* 0x94000000 - 0x9FEFFFFF (191 MB): Conventional RAM */
@@ -165,9 +165,9 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
         AddMem, EfiReservedMemoryType
     },
 
-    /* 0xA0000000 - 0xFFFFFFFF (1536 MB): Conventional RAM (High Bank, 2 GB total) */
+    /* 0xA0000000 - 0xFFEFFFFF (1535 MB): Conventional RAM (High Bank; keep < 0x100000000 for 32-bit ARM) */
     {
-        0xA0000000, 0x60000000,
+        0xA0000000, 0x5FF00000,
         EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
         ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
         AddMem, EfiConventionalMemory
@@ -224,9 +224,9 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
         ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
     },
 
-    /* SPMI + PMIC Arbiter v2 Core & Observer (0x02000000 - 0x02FFFFFF, 16 MB) */
+    /* SPMI + PMIC Arbiter v2 Core, Observer (0x02C00000) & PIC (0x03800000) (32 MB) */
     {
-        0x02000000, 0x01000000,
+        0x02000000, 0x02000000,
         EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
         ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
     },
@@ -252,11 +252,11 @@ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
         ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
     },
 
-    /* Terminator */
+    /* Zero Terminator */
     {
-        0xFFFFFFFF, 0x00001000,
-        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
-        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+        0, 0,
+        0, 0,
+        (ARM_MEMORY_REGION_ATTRIBUTES)0, NoHob, (EFI_MEMORY_TYPE)0
     }
 };
 
