@@ -321,17 +321,15 @@ MMCHSFlushBlocks(IN EFI_BLOCK_IO_PROTOCOL *This)
 
 VOID EFIAPI MMCHSExitBsUninit(IN EFI_EVENT Event, IN VOID *Context)
 {
-  EFI_TPL OldTpl;
-
-  BIO_INSTANCE *Instance = (BIO_INSTANCE *)Context;
-  ASSERT(Instance != NULL);
-
-  OldTpl = gBS->RaiseTPL(TPL_NOTIFY);
-
-  // Put card into sleep
-  mmc_put_card_to_sleep(Instance->MmcDev);
-
-  gBS->RestoreTPL(OldTpl);
+  /*
+   * IMPORTANT for Windows 8.1 RT (inbox sdbus.sys / PNP0D40):
+   * Do NOT call mmc_put_card_to_sleep() here! Putting the eMMC into CMD5 SLEEP
+   * state causes it to ignore CMD0/CMD1 until a hardware power-cycle or CMD5
+   * AWAKE, which Windows inbox sdbus.sys cannot perform without a PMIC driver
+   * -> causes infinite spinning dots during boot.
+   */
+  (VOID)Event;
+  (VOID)Context;
 }
 
 EFI_STATUS
