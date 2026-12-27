@@ -38,12 +38,13 @@ WinRT-SM-P350/
 │   ├── extract_hal_drivers.ps1  # Extrae HalExtQCTimer.dll / HalExtQCWdogTimer.dll y drivers APQ8016 de WP8.1/DB410c
 │   ├── prepare_winrt_sdcard.ps1 # Aplica WIM ARM32, inyecta HAL/drivers, configura BCD UP+SMP y startup.nsh
 │   └── inf-templates/           # Plantillas INF Fase 4 (WCOM5000 S-Pen, ZNTX0532 Touch, PNP0C40 Botones)
-└── out/                         # Artefactos compilados + SHA256SUMS.txt (ignorados en git excepto SHA256SUMS.txt)
+├── prebuilt/                    # Artefactos precompilados listos para usar (lk2nd, UEFI UP/SMP, SM_P350Diag.efi, ESP .img.xz)
+└── out/                         # Salida local de recompilación + SHA256SUMS.txt
 ```
 
 ---
 
-## Artefactos generados en `out/`
+## Artefactos compilados en `prebuilt/` (y regenerables en `out/`)
 
 | Archivo | Propósito |
 |---|---|
