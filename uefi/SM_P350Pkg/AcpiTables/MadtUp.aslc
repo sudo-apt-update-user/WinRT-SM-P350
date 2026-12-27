@@ -1,0 +1,54 @@
+/*
+ * Multiple APIC Description Table (MADT / APIC) Rev 3 — Single-Core (UP) Bring-up Profile
+ * for Samsung SM-P350 (APQ8016) running Windows 8.1 RT ARM32.
+ *
+ * Uses strict ACPI 5.0 40-byte GICC structures (required by Windows 8.1 RT).
+ */
+
+#include "AcpiPlatform.h"
+
+#pragma pack (1)
+typedef struct {
+  EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER Header;
+  EFI_ACPI_5_0_GIC_STRUCTURE                          GicInterfaces[1];
+  EFI_ACPI_5_0_GIC_DISTRIBUTOR_STRUCTURE              GicDistributor;
+} SM_P350_MADT_UP;
+#pragma pack ()
+
+SM_P350_MADT_UP Madt = {
+  {
+    ACPI_HEADER_INIT (
+      EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
+      SM_P350_MADT_UP,
+      EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION
+    ),
+    (UINT32)APQ8016_GICC_BASE, // LocalApicAddress (GICC on ARMv7 ACPI 5.0)
+    0                          // Flags
+  },
+  {
+    /* Core 0 (Boot CPU) */
+    {
+      EFI_ACPI_5_0_GIC,
+      sizeof (EFI_ACPI_5_0_GIC_STRUCTURE), // 40 bytes (0x28)
+      EFI_ACPI_RESERVED_WORD,
+      0,                          // GicId (CPU Interface Number)
+      0,                          // AcpiProcessorUid
+      EFI_ACPI_5_0_GIC_ENABLED,   // Flags
+      1,                          // ParkingProtocolVersion
+      APQ8016_GSIV_PMU,           // PerformanceInterruptGsiv (23)
+      SM_P350_MP_PARK_CPU0,       // ParkedAddress
+      APQ8016_GICC_BASE           // PhysicalBaseAddress
+    }
+  },
+  {
+    EFI_ACPI_5_0_GICD,
+    sizeof (EFI_ACPI_5_0_GIC_DISTRIBUTOR_STRUCTURE), // 24 bytes (0x18)
+    EFI_ACPI_RESERVED_WORD,
+    0,                            // GicId
+    APQ8016_GICD_BASE,            // PhysicalBaseAddress (0x0B000000)
+    0,                            // SystemVectorBase
+    EFI_ACPI_RESERVED_DWORD       // Reserved
+  }
+};
+
+VOID * CONST ReferenceAcpiTable = &Madt;

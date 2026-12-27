@@ -1,0 +1,57 @@
+/*
+ * Multiple APIC Description Table (MADT / APIC) Rev 3 — 4-Core SMP Profile
+ * for Samsung SM-P350 (APQ8016) with Microsoft ARM MP Parking Protocol mailboxes.
+ *
+ * Uses strict ACPI 5.0 40-byte GICC structures (required by Windows 8.1 RT).
+ */
+
+#include "AcpiPlatform.h"
+
+#pragma pack (1)
+typedef struct {
+  EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_HEADER Header;
+  EFI_ACPI_5_0_GIC_STRUCTURE                          GicInterfaces[4];
+  EFI_ACPI_5_0_GIC_DISTRIBUTOR_STRUCTURE              GicDistributor;
+} SM_P350_MADT_SMP;
+#pragma pack ()
+
+SM_P350_MADT_SMP Madt = {
+  {
+    ACPI_HEADER_INIT (
+      EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_SIGNATURE,
+      SM_P350_MADT_SMP,
+      EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION
+    ),
+    (UINT32)APQ8016_GICC_BASE,
+    0
+  },
+  {
+    {
+      EFI_ACPI_5_0_GIC, sizeof (EFI_ACPI_5_0_GIC_STRUCTURE), EFI_ACPI_RESERVED_WORD,
+      0, 0, EFI_ACPI_5_0_GIC_ENABLED, 1, APQ8016_GSIV_PMU, SM_P350_MP_PARK_CPU0, APQ8016_GICC_BASE
+    },
+    {
+      EFI_ACPI_5_0_GIC, sizeof (EFI_ACPI_5_0_GIC_STRUCTURE), EFI_ACPI_RESERVED_WORD,
+      1, 1, EFI_ACPI_5_0_GIC_ENABLED, 1, APQ8016_GSIV_PMU, SM_P350_MP_PARK_CPU1, APQ8016_GICC_BASE
+    },
+    {
+      EFI_ACPI_5_0_GIC, sizeof (EFI_ACPI_5_0_GIC_STRUCTURE), EFI_ACPI_RESERVED_WORD,
+      2, 2, EFI_ACPI_5_0_GIC_ENABLED, 1, APQ8016_GSIV_PMU, SM_P350_MP_PARK_CPU2, APQ8016_GICC_BASE
+    },
+    {
+      EFI_ACPI_5_0_GIC, sizeof (EFI_ACPI_5_0_GIC_STRUCTURE), EFI_ACPI_RESERVED_WORD,
+      3, 3, EFI_ACPI_5_0_GIC_ENABLED, 1, APQ8016_GSIV_PMU, SM_P350_MP_PARK_CPU3, APQ8016_GICC_BASE
+    }
+  },
+  {
+    EFI_ACPI_5_0_GICD,
+    sizeof (EFI_ACPI_5_0_GIC_DISTRIBUTOR_STRUCTURE),
+    EFI_ACPI_RESERVED_WORD,
+    0,
+    APQ8016_GICD_BASE,
+    0,
+    EFI_ACPI_RESERVED_DWORD
+  }
+};
+
+VOID * CONST ReferenceAcpiTable = &Madt;

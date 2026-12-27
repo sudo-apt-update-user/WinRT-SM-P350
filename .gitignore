@@ -1,0 +1,29 @@
+# EDK2 build workspace & intermediate objects
+uefi/workspace/
+uefi/BootShim/*.o
+uefi/BootShim/*.elf
+uefi/BootShim/*.bin
+*.obj
+*.o
+*.d
+*.pyc
+__pycache__/
+
+# Generated binary images & Odin archives (rebuilt by scripts/build_*.sh)
+out/*.img
+out/*.tar
+out/*.fd
+out/*.efi
+!out/SHA256SUMS.txt
+
+# Proprietary Microsoft / Qualcomm user-supplied files (NEVER commit)
+*.wim
+*.esd
+*.iso
+*.ffu
+*.cab
+*.dll
+*.sys
+*.cat
+winrt-payload/
+hal-drivers/

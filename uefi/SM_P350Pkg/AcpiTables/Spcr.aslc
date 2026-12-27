@@ -1,0 +1,44 @@
+/*
+ * Serial Port Console Redirection Table (SPCR) for SM-P350 (APQ8016 BLSP1 UART2).
+ */
+
+#include "AcpiPlatform.h"
+#include <IndustryStandard/SerialPortConsoleRedirectionTable.h>
+
+#define SPCR_INTERFACE_QCOM_UARTDM  0x0D
+
+EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE Spcr = {
+  ACPI_HEADER_INIT (
+    EFI_ACPI_5_0_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_SIGNATURE,
+    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE,
+    EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_REVISION
+  ),
+  SPCR_INTERFACE_QCOM_UARTDM,
+  { 0, 0, 0 },
+  {
+    EFI_ACPI_5_0_SYSTEM_MEMORY,
+    32,
+    0,
+    EFI_ACPI_5_0_DWORD,
+    APQ8016_UART2_BASE
+  },
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_INTERRUPT_TYPE_GIC,
+  0,                                              // Irq (unused on GIC)
+  APQ8016_GSIV_UART2,                             // GlobalSystemInterrupt (140)
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_BAUD_RATE_115200,
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_PARITY_NO_PARITY,
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_STOP_BITS_1,
+  0,                                              // FlowControl
+  EFI_ACPI_SERIAL_PORT_CONSOLE_REDIRECTION_TABLE_TERMINAL_TYPE_VT_UTF8,
+  0,                                              // Reserved1
+  0xFFFF,                                         // PciDeviceId
+  0xFFFF,                                         // PciVendorId
+  0,                                              // PciBusNumber
+  0,                                              // PciDeviceNumber
+  0,                                              // PciFunctionNumber
+  0,                                              // PciFlags
+  0,                                              // PciSegment
+  0                                               // Reserved2
+};
+
+VOID * CONST ReferenceAcpiTable = &Spcr;

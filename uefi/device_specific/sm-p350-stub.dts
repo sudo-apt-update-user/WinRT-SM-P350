@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Stub DTB for Samsung Galaxy Tab A 8.0 with S Pen (SM-P350 / gt5note8wifi, APQ8016)
+// Required by Samsung aboot and lk2nd fastboot to match qcom,msm-id and qcom,board-id.
+
+/dts-v1/;
+
+/ {
+	qcom,msm-id = <247 0>;        /* QCOM_ID_APQ8016 */
+	qcom,board-id = <0xF708FF01 2>; /* Samsung SM-P350 (gt5note8wifi) rev 02 */
+
+	model = "Samsung Galaxy Tab A 8.0 with S Pen (SM-P350)";
+	compatible = "samsung,gt5note8wifi", "samsung,gt58wifi", "qcom,apq8016";
+
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen { };
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x80000000>;
+	};
+};

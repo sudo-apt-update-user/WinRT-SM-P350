@@ -1,0 +1,31 @@
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = FrameBufferSerialPortLib
+  MODULE_TYPE    = BASE
+  VERSION_STRING = 1.0
+  LIBRARY_CLASS  = SerialPortLib
+
+[Sources.common]
+  FrameBufferSerialPortLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  SM_P350Pkg/SM_P350Pkg.dec
+
+[LibraryClasses]
+  ArmLib
+  PcdLib
+  IoLib
+  HobLib
+  CompilerIntrinsicsLib
+  CacheMaintenanceLib
+  TimerLib
+
+[Pcd]
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferAddress
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferWidth
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferHeight
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferVisibleWidth
+  gSM_P350PkgTokenSpaceGuid.PcdMipiFrameBufferVisibleHeight

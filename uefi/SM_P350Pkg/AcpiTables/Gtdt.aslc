@@ -1,0 +1,61 @@
+/*
+ * Generic Timer Description Table (GTDT) Rev 2 for APQ8016 / SM-P350.
+ *
+ * Exposes ARMv7/v8 Arch Timer PPIs (18, 19, 20, 17) AND APQ8016 Memory-Mapped
+ * QTimer Block (0x0B020000, Frame 0 at 0x0B021000 / EL0 0x0B022000, GSIV 40 / 39).
+ */
+
+#include "AcpiPlatform.h"
+
+#pragma pack (1)
+typedef struct {
+  EFI_ACPI_5_1_GENERIC_TIMER_DESCRIPTION_TABLE Header;
+  EFI_ACPI_5_1_GTDT_GT_BLOCK_STRUCTURE         GtBlock;
+  EFI_ACPI_5_1_GTDT_GT_BLOCK_TIMER_STRUCTURE   GtFrame0;
+} SM_P350_GTDT;
+#pragma pack ()
+
+SM_P350_GTDT Gtdt = {
+  {
+    ACPI_HEADER_INIT (
+      EFI_ACPI_5_1_GENERIC_TIMER_DESCRIPTION_TABLE_SIGNATURE,
+      SM_P350_GTDT,
+      EFI_ACPI_5_1_GENERIC_TIMER_DESCRIPTION_TABLE_REVISION
+    ),
+    0xFFFFFFFFFFFFFFFFULL,      // CntControlBasePhysicalAddress (unused)
+    0,                          // Reserved
+    APQ8016_GSIV_TIMER_SEC,     // SecurePL1TimerGSIV (18)
+    0,                          // SecurePL1TimerFlags (level, active-high/default)
+    APQ8016_GSIV_TIMER_NS,      // NonSecurePL1TimerGSIV (19)
+    0,                          // NonSecurePL1TimerFlags
+    APQ8016_GSIV_TIMER_VIRT,    // VirtualTimerGSIV (20)
+    0,                          // VirtualTimerFlags
+    APQ8016_GSIV_TIMER_HYP,     // NonSecurePL2TimerGSIV (17)
+    0,                          // NonSecurePL2TimerFlags
+    0xFFFFFFFFFFFFFFFFULL,      // CntReadBasePhysicalAddress (unused)
+    1,                          // PlatformTimerCount
+    OFFSET_OF (SM_P350_GTDT, GtBlock) // PlatformTimerOffset (0x60)
+  },
+  {
+    EFI_ACPI_5_1_GTDT_GT_BLOCK,
+    sizeof (EFI_ACPI_5_1_GTDT_GT_BLOCK_STRUCTURE) +
+      sizeof (EFI_ACPI_5_1_GTDT_GT_BLOCK_TIMER_STRUCTURE),
+    0,                          // Reserved
+    APQ8016_QTMR_AC_BASE,       // CntCtlBase (0x0B020000)
+    1,                          // GTBlockTimerCount
+    sizeof (EFI_ACPI_5_1_GTDT_GT_BLOCK_STRUCTURE) // GTBlockTimerOffset (0x14)
+  },
+  {
+    0,                          // GTFrameNumber (Frame 0)
+    { 0, 0, 0 },                // Reserved
+    APQ8016_QTMR_F0_BASE,       // CntBaseX (0x0B021000)
+    APQ8016_QTMR_F0_EL0_BASE,   // CntEL0BaseX (0x0B022000)
+    APQ8016_GSIV_QTMR_F0,       // GTxPhysicalTimerGSIV (40 = SPI 8)
+    0,                          // GTxPhysicalTimerFlags
+    APQ8016_GSIV_QTMR_F0_V,     // GTxVirtualTimerGSIV (39 = SPI 7)
+    0,                          // GTxVirtualTimerFlags
+    EFI_ACPI_5_1_GTDT_GT_BLOCK_COMMON_FLAG_ALWAYS_ON_CAPABILITY // 0x02
+  }
+};
+
+VOID * CONST ReferenceAcpiTable = &Gtdt;

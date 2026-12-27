@@ -1,0 +1,31 @@
+diff --git a/lk2nd/device/dts/msm8916/apq8016-samsung.dts b/lk2nd/device/dts/msm8916/apq8016-samsung.dts
+index c8605b1..feb8d44 100644
+--- a/lk2nd/device/dts/msm8916/apq8016-samsung.dts
++++ b/lk2nd/device/dts/msm8916/apq8016-samsung.dts
+@@ -36,6 +36,26 @@
+ 		};
+ 	};
+ 
++	gt5note8wifi {
++		model = "Samsung Galaxy Tab A 8.0 with S Pen (WiFi, SM-P350)";
++		compatible = "samsung,gt5note8wifi", "samsung,gt58wifi", "samsung,gt58";
++		lk2nd,match-bootloader = "P350*";
++
++		lk2nd,dtb-files = "msm8916-samsung-gt58";
++
++		qcom,msm-id = <QCOM_ID_APQ8016 0>;
++		qcom,board-id = <0xF708FF01 2>;
++
++		gpio-keys {
++			compatible = "gpio-keys";
++
++			home {
++				lk2nd,code = <KEY_HOME>;
++				gpios = <&tlmm 109 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
++			};
++		};
++	};
++
+ 	matissevewifi {
+ 		model = "Samsung Galaxy Tab 4 10.1 (2015) T533";
+ 		compatible = "samsung,matissevewifi";

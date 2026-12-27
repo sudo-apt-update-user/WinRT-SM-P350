@@ -1,0 +1,50 @@
+;===============================================================================
+; Samsung Galaxy Tab A 8.0 with S Pen (SM-P350 / gt5note8wifi)
+; Phase 4 Driver INF Template: Windows GPIO Buttons Array (ACPI\PNP0C40)
+;
+; Hardware mapping (verified from SM-P350 DTS & Dsdt.asl \_SB.BTNS):
+;   Index 0: TLMM GPIO 109 (Home / Windows Key, Edge, ActiveBoth, PullUp)
+;   Index 1: TLMM GPIO 107 (Volume Up, Edge, ActiveBoth, PullUp)
+;   Index 2: TLMM GPIO 52  (Hall Sensor / Magnetic Cover Switch, Edge, ActiveBoth)
+;   Note:    Volume Down is wired to PM8916 PON RESIN (via SPMI QCOM240A).
+;
+; NOTE: Windows 8.1 RT includes inbox msgpiowin32.inf / msgpiowin32.sys for
+; ACPI\PNP0C40. This INF template serves as an optional SM-P350 override to
+; adjust debounce timing or bind custom button mappings once QCOM240C TLMM
+; GPIO controller driver (qcgpio.sys) is active.
+;===============================================================================
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ManufacturerName%
+DriverVer   = 12/27/2026,1.0.0.0
+CatalogFile = sm_p350_gpio_buttons.cat
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTARM.6.3
+
+[Standard.NTARM.6.3]
+%DeviceDesc% = SM_P350_Buttons_Install, ACPI\PNP0C40
+
+[SM_P350_Buttons_Install.NTARM]
+Include = msgpiowin32.inf
+Needs   = GpioButtons_Inst.NT
+
+[SM_P350_Buttons_Install.NTARM.HW]
+Include = msgpiowin32.inf
+Needs   = GpioButtons_Inst.NT.HW
+AddReg  = SM_P350_Buttons_HW_AddReg
+
+[SM_P350_Buttons_HW_AddReg]
+; SM-P350 GPIO button debounce & behavior hints (milliseconds)
+HKR,,"DebounceTimeoutMs",0x00010001,20
+
+[SM_P350_Buttons_Install.NTARM.Services]
+Include = msgpiowin32.inf
+Needs   = GpioButtons_Inst.NT.Services
+
+[Strings]
+ManufacturerName = "SM-P350 WinRT Community"
+DeviceDesc       = "Samsung SM-P350 GPIO Button Array (Home/Vol+/Hall)"

@@ -1,0 +1,20 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = SM_P350AcpiTablesSmp
+  FILE_GUID                      = 7E374E25-8E01-4FEE-87F2-390C23C606CD
+  MODULE_TYPE                    = USER_DEFINED
+  VERSION_STRING                 = 1.0
+
+[Sources]
+  Fadt.aslc
+  MadtSmp.aslc
+  Gtdt.aslc
+  Csrt.aslc
+  Dbg2.aslc
+  Spcr.aslc
+  Dsdt.asl
+
+[Packages]
+  MdePkg/MdePkg.dec
+  ArmPkg/ArmPkg.dec
+  SM_P350Pkg/SM_P350Pkg.dec

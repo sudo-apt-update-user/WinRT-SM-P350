@@ -1,0 +1,263 @@
+/*
+ * Exact Physical Memory & MMIO Map for Samsung Galaxy Tab A 8.0 with S Pen
+ * (SM-P350 / gt5note8wifi, Qualcomm Snapdragon 410 APQ8016, 2 GB LPDDR3).
+ *
+ * Verified against Samsung's msm8916-sec-gt5note8wifi-eur-r02.dts,
+ * msm8916-memory.dtsi, and mainline Linux msm8916.dtsi.
+ */
+
+#ifndef _DEVICE_MEMORY_MAP_H_
+#define _DEVICE_MEMORY_MAP_H_
+
+#include <Library/ArmLib.h>
+
+#define MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT 64
+
+typedef enum {
+    NoHob,
+    AddMem,
+    AddDev,
+    HobOnlyNoCacheSetting,
+    MaxMem
+} DeviceMemoryAddHob;
+
+typedef struct {
+    EFI_PHYSICAL_ADDRESS         Address;
+    UINT64                       Length;
+    EFI_RESOURCE_TYPE            ResourceType;
+    EFI_RESOURCE_ATTRIBUTE_TYPE  ResourceAttribute;
+    ARM_MEMORY_REGION_ATTRIBUTES ArmAttributes;
+    DeviceMemoryAddHob           HobOption;
+    EFI_MEMORY_TYPE              MemoryType;
+} ARM_MEMORY_REGION_DESCRIPTOR_EX, *PARM_MEMORY_REGION_DESCRIPTOR_EX;
+
+#define SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES ( \
+    EFI_RESOURCE_ATTRIBUTE_PRESENT | \
+    EFI_RESOURCE_ATTRIBUTE_INITIALIZED | \
+    EFI_RESOURCE_ATTRIBUTE_TESTED | \
+    EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE | \
+    EFI_RESOURCE_ATTRIBUTE_WRITE_COMBINEABLE | \
+    EFI_RESOURCE_ATTRIBUTE_WRITE_THROUGH_CACHEABLE | \
+    EFI_RESOURCE_ATTRIBUTE_WRITE_BACK_CACHEABLE | \
+    EFI_RESOURCE_ATTRIBUTE_EXECUTION_PROTECTABLE \
+)
+
+static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
+    /*
+     * ======================= SYSTEM RAM (2048 MB) =======================
+     * Base: 0x80000000 - 0xFFFFFFFF
+     */
+
+    /* 0x80000000 - 0x801FFFFF (2 MB): BootShim + ARM MP Parking Protocol mailboxes (0x800F0000) */
+    {
+        0x80000000, 0x00200000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiReservedMemoryType
+    },
+
+    /* 0x80200000 - 0x803FFFFF (2 MB): UEFI FD (SM_P350PKG_UEFI.fd) */
+    {
+        0x80200000, 0x00200000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiBootServicesCode
+    },
+
+    /* 0x80400000 - 0x82FFFFFF (44 MB): Conventional RAM (Low) */
+    {
+        0x80400000, 0x02C00000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /* 0x83000000 - 0x843FFFFF (20 MB): Samsung cont_splash_mem (Display Framebuffer, 768x1024x32bpp) */
+    {
+        0x83000000, 0x01400000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_WRITE_THROUGH_CACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_THROUGH,
+        AddMem, EfiReservedMemoryType
+    },
+
+    /* 0x84400000 - 0x854FFFFF (17 MB): Conventional RAM (Mid) */
+    {
+        0x84400000, 0x01100000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /*
+     * 0x85500000 - 0x867FFFFF (19 MB): Samsung external_image_mem
+     * Contains TIMA (6 MB), TZ Apps (5 MB), SMEM (0x86300000), Hyp (0x86400000),
+     * TZ (0x86500000), RMTFS (0x86700000), RFSA (0x867E0000).
+     * MUST NOT be mapped in Cortex-A53 MMU to prevent speculative TZ XPU faults!
+     */
+    {
+        0x85500000, 0x01300000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED,
+        HobOnlyNoCacheSetting, EfiReservedMemoryType
+    },
+
+    /* 0x86800000 - 0x892FFFFF (43 MB): modem_adsp_mem (gt5note8wifi override) */
+    {
+        0x86800000, 0x02B00000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED,
+        HobOnlyNoCacheSetting, EfiReservedMemoryType
+    },
+
+    /* 0x89300000 - 0x898FFFFF (6 MB): peripheral_mem (WCNSS / Pronto) */
+    {
+        0x89300000, 0x00600000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED,
+        HobOnlyNoCacheSetting, EfiReservedMemoryType
+    },
+
+    /* 0x89900000 - 0x8C5FFFFF (45 MB): Conventional RAM */
+    {
+        0x89900000, 0x02D00000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /* 0x8C600000 - 0x8CAFFFFF (5 MB): venus_mem (Video Codec) */
+    {
+        0x8C600000, 0x00500000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED,
+        HobOnlyNoCacheSetting, EfiReservedMemoryType
+    },
+
+    /* 0x8CB00000 - 0x8FFFFFFF (53 MB): Conventional RAM (Pre-UEFI Pool) */
+    {
+        0x8CB00000, 0x03500000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /* 0x90000000 - 0x93FFFFFF (64 MB): UEFI Memory Pool + Stack (declared in PrePi HOB) */
+    {
+        0x90000000, 0x04000000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        NoHob, EfiConventionalMemory
+    },
+
+    /* 0x94000000 - 0x9FEFFFFF (191 MB): Conventional RAM */
+    {
+        0x94000000, 0x0BF00000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /* 0x9FF00000 - 0x9FFFFFFF (1 MB): Samsung pstore_reserve_mem */
+    {
+        0x9FF00000, 0x00100000,
+        EFI_RESOURCE_MEMORY_RESERVED, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED,
+        AddMem, EfiReservedMemoryType
+    },
+
+    /* 0xA0000000 - 0xFFFFFFFF (1536 MB): Conventional RAM (High Bank, 2 GB total) */
+    {
+        0xA0000000, 0x60000000,
+        EFI_RESOURCE_SYSTEM_MEMORY, SYSTEM_MEMORY_RESOURCE_ATTR_CAPABILITIES,
+        ARM_MEMORY_REGION_ATTRIBUTE_WRITE_BACK,
+        AddMem, EfiConventionalMemory
+    },
+
+    /*
+     * ======================= APQ8016 / MSM8916 MMIO =======================
+     */
+
+    /* RPM Message RAM / Security Control / MPM2 (PS_HOLD = 0x004AB000) */
+    {
+        0x00050000, 0x00020000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+    {
+        0x004A0000, 0x00020000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* TLMM GPIO Controller (0x01000000 - 0x012FFFFF, 3 MB, 0x1000 stride + SDC1/2 HDRV) */
+    {
+        0x01000000, 0x00300000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* GCC Clock Controller (0x01800000 - 0x0187FFFF) */
+    {
+        0x01800000, 0x00080000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* TCSR / Mutex */
+    {
+        0x01900000, 0x00060000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* MDSS / MDP5 / DSI0 Display Subsystem (0x01A00000 - 0x01AFFFFF) */
+    {
+        0x01A00000, 0x00100000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* Adreno 306 GPU (0x01C00000 - 0x01C3FFFF) */
+    {
+        0x01C00000, 0x00040000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* SPMI + PMIC Arbiter v2 Core & Observer (0x02000000 - 0x02FFFFFF, 16 MB) */
+    {
+        0x02000000, 0x01000000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* PERIPH_SS: SDHC1 (0x7824000), SDHC2 (0x7864000), BLSP1 BAM/UART/I2C, USB OTG (0x78D9000) */
+    {
+        0x07800000, 0x00100000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* Shared IMEM (0x08600000, Reboot reason at +0x65C) */
+    {
+        0x08600000, 0x00010000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* APPS_SS: GICv2 (0x0B000000/0x0B002000), APCS (0x0B011000), WDOG (0x0B017000), QTimer (0x0B020000) */
+    {
+        0x0B000000, 0x00200000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    },
+
+    /* Terminator */
+    {
+        0xFFFFFFFF, 0x00001000,
+        EFI_RESOURCE_MEMORY_MAPPED_IO, EFI_RESOURCE_ATTRIBUTE_UNCACHEABLE,
+        ARM_MEMORY_REGION_ATTRIBUTE_DEVICE, AddDev, EfiMemoryMappedIO
+    }
+};
+
+#endif /* _DEVICE_MEMORY_MAP_H_ */

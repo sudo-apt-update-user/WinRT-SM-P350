@@ -1,0 +1,78 @@
+;===============================================================================
+; Samsung Galaxy Tab A 8.0 with S Pen (SM-P350 / gt5note8wifi)
+; Phase 4 Driver INF Template: Wacom G5SP EMR S-Pen Digitizer (ACPI\WCOM5000)
+;
+; Hardware mapping (verified from SM-P350 DTS & Dsdt.asl \_SB.I2C3.WAC0):
+;   Bus:        BLSP1 I2C3 (0x078B7000, GSIV 129), 7-bit address 0x56, 400 kHz
+;   Interrupt:  TLMM GPIO 49 (Edge, ActiveHigh)
+;   Outputs:    TLMM GPIO 17 (VDD_EN), TLMM GPIO 106 (FWE1)
+;   Inputs:     TLMM GPIO 31 (Pen Sense), TLMM GPIO 101 (PDCT)
+;
+; NOTE: This is a Phase 4 bring-up INF template for Windows 8.1 RT (ARM32).
+; You must supply a compiled & test-signed ARM32 KMDF HID miniport driver
+; (wacom_g5sp_p350.sys) or adapt an existing Wacom I2C digitizer driver.
+; Requires testsigning ON in BCD (handled by prepare_winrt_sdcard.ps1).
+;===============================================================================
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ManufacturerName%
+DriverVer   = 12/27/2026,1.0.0.0
+CatalogFile = sm_p350_wacom_spen.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+wacom_g5sp_p350.sys = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTARM.6.3
+
+[Standard.NTARM.6.3]
+%DeviceDesc% = WacomSPen_Install, ACPI\VEN_WCOM&DEV_5000
+%DeviceDesc% = WacomSPen_Install, ACPI\WCOM5000
+
+[WacomSPen_Install.NTARM]
+CopyFiles = WacomSPen_CopyFiles
+
+[WacomSPen_CopyFiles]
+wacom_g5sp_p350.sys
+
+[WacomSPen_Install.NTARM.HW]
+AddReg = WacomSPen_HW_AddReg
+
+[WacomSPen_HW_AddReg]
+HKR,,"UpperFilters",0x00010000,"mshidkmdf"
+HKR,,"I2CAddress",0x00010001,0x56
+HKR,,"PanelWidth",0x00010001,768
+HKR,,"PanelHeight",0x00010001,1024
+HKR,,"FlipXY",0x00010001,0
+
+[WacomSPen_Install.NTARM.Services]
+AddService = wacom_g5sp_p350, 0x00000002, WacomSPen_Service_Inst
+
+[WacomSPen_Service_Inst]
+DisplayName    = %ServiceDesc%
+ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
+StartType      = 3               ; SERVICE_DEMAND_START
+ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %12%\wacom_g5sp_p350.sys
+LoadOrderGroup = Extended Base
+
+[WacomSPen_Install.NTARM.Wdf]
+KmdfService = wacom_g5sp_p350, WacomSPen_WdfSect
+
+[WacomSPen_WdfSect]
+KmdfLibraryVersion = 1.11
+
+[Strings]
+ManufacturerName = "SM-P350 WinRT Community"
+DiskName         = "SM-P350 Wacom S-Pen Driver Disk"
+DeviceDesc       = "Samsung SM-P350 Wacom EMR S-Pen Digitizer (I2C3 0x56)"
+ServiceDesc      = "SM-P350 Wacom G5SP EMR S-Pen KMDF Driver"

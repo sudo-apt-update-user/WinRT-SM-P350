@@ -1,0 +1,50 @@
+/*
+ * Fixed ACPI Description Table (FADT / FACP) Rev 5 for SM-P350 (Windows 8.1 RT ARM32).
+ * Hardware-Reduced ACPI + Low Power S0 Idle, Tablet PM Profile, ArmBootArch = 0 (no PSCI).
+ */
+
+#include "AcpiPlatform.h"
+
+EFI_ACPI_5_0_FIXED_ACPI_DESCRIPTION_TABLE Fadt = {
+  ACPI_HEADER_INIT (
+    EFI_ACPI_5_0_FIXED_ACPI_DESCRIPTION_TABLE_SIGNATURE,
+    EFI_ACPI_5_0_FIXED_ACPI_DESCRIPTION_TABLE,
+    EFI_ACPI_5_0_FIXED_ACPI_DESCRIPTION_TABLE_REVISION
+  ),
+  0,                                              // FirmwareCtrl
+  0,                                              // Dsdt (patched by AcpiTableDxe)
+  EFI_ACPI_RESERVED_BYTE,                         // Reserved0
+  EFI_ACPI_5_0_PM_PROFILE_TABLET,                 // PreferredPmProfile (Tablet)
+  0,                                              // SciInt
+  0,                                              // SmiCmd
+  0,                                              // AcpiEnable
+  0,                                              // AcpiDisable
+  0,                                              // S4BiosReq
+  0,                                              // PstateCnt
+  0, 0, 0, 0, 0, 0, 0, 0,                         // Pm1aEvtBlk..Gpe1Blk (8 fields)
+  0, 0, 0, 0, 0, 0, 0, 0,                         // Pm1EvtLen..CstCnt (8 fields)
+  0, 0, 0, 0, 0, 0, 0, 0, 0,                      // PLvl2Lat..Century (9 fields)
+  0,                                              // IaPcBootArch
+  EFI_ACPI_RESERVED_BYTE,                         // Reserved1
+  EFI_ACPI_5_0_HW_REDUCED_ACPI |
+  EFI_ACPI_5_0_LOW_POWER_S0_IDLE_CAPABLE,         // Flags (0x00300000)
+  { 0, 0, 0, 0, 0 },                              // ResetReg
+  0,                                              // ResetValue
+  { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE }, // Reserved2 (ArmBootArch=0)
+  0,                                              // XFirmwareCtrl
+  0,                                              // XDsdt (patched by AcpiTableDxe)
+  { 0, 0, 0, 0, 0 },                              // XPm1aEvtBlk
+  { 0, 0, 0, 0, 0 },                              // XPm1bEvtBlk
+  { 0, 0, 0, 0, 0 },                              // XPm1aCntBlk
+  { 0, 0, 0, 0, 0 },                              // XPm1bCntBlk
+  { 0, 0, 0, 0, 0 },                              // XPm2CntBlk
+  { 0, 0, 0, 0, 0 },                              // XPmTmrBlk
+  { 0, 0, 0, 0, 0 },                              // XGpe0Blk
+  { 0, 0, 0, 0, 0 },                              // XGpe1Blk
+  { 0, 0, 0, 0, 0 },                              // SleepControlReg
+  { 0, 0, 0, 0, 0 }                               // SleepStatusReg
+};
+
+STATIC_ASSERT (sizeof (Fadt) == 268, "ACPI 5.0 FADT Rev 5 must be 268 bytes");
+
+VOID * CONST ReferenceAcpiTable = &Fadt;

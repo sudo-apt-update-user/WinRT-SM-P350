@@ -1,0 +1,77 @@
+;===============================================================================
+; Samsung Galaxy Tab A 8.0 with S Pen (SM-P350 / gt5note8wifi)
+; Phase 4 Driver INF Template: Zinitix BT532/BT541 Touchscreen (ACPI\ZNTX0532)
+;
+; Hardware mapping (verified from SM-P350 DTS & Dsdt.asl \_SB.I2C5.ZNT0):
+;   Bus:        BLSP1 I2C5 (0x078B9000, GSIV 131), 7-bit address 0x20, 400 kHz
+;   Interrupt:  TLMM GPIO 13 (Edge, ActiveLow / falling)
+;   Output:     TLMM GPIO 73 (VDD_EN)
+;   Resolution: 768 x 1024 (portrait native PLS LCD)
+;
+; NOTE: Phase 4 bring-up INF template for Windows 8.1 RT (ARM32).
+; Supply a compiled & test-signed ARM32 KMDF HID miniport driver
+; (zinitix_bt532_p350.sys) built against WDK 8.1 (KMDF 1.11, NTARM).
+;===============================================================================
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = HIDClass
+ClassGuid   = {745a17a0-74d3-11d0-b6fe-00a0c90f57da}
+Provider    = %ManufacturerName%
+DriverVer   = 12/27/2026,1.0.0.0
+CatalogFile = sm_p350_zinitix_touch.cat
+
+[DestinationDirs]
+DefaultDestDir = 12
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+zinitix_bt532_p350.sys = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard,NTARM.6.3
+
+[Standard.NTARM.6.3]
+%DeviceDesc% = ZinitixTouch_Install, ACPI\VEN_ZNTX&DEV_0532
+%DeviceDesc% = ZinitixTouch_Install, ACPI\ZNTX0532
+
+[ZinitixTouch_Install.NTARM]
+CopyFiles = ZinitixTouch_CopyFiles
+
+[ZinitixTouch_CopyFiles]
+zinitix_bt532_p350.sys
+
+[ZinitixTouch_Install.NTARM.HW]
+AddReg = ZinitixTouch_HW_AddReg
+
+[ZinitixTouch_HW_AddReg]
+HKR,,"UpperFilters",0x00010000,"mshidkmdf"
+HKR,,"I2CAddress",0x00010001,0x20
+HKR,,"MaxX",0x00010001,768
+HKR,,"MaxY",0x00010001,1024
+HKR,,"MaxTouchPoints",0x00010001,10
+
+[ZinitixTouch_Install.NTARM.Services]
+AddService = zinitix_bt532_p350, 0x00000002, ZinitixTouch_Service_Inst
+
+[ZinitixTouch_Service_Inst]
+DisplayName    = %ServiceDesc%
+ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
+StartType      = 3               ; SERVICE_DEMAND_START
+ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %12%\zinitix_bt532_p350.sys
+LoadOrderGroup = Extended Base
+
+[ZinitixTouch_Install.NTARM.Wdf]
+KmdfService = zinitix_bt532_p350, ZinitixTouch_WdfSect
+
+[ZinitixTouch_WdfSect]
+KmdfLibraryVersion = 1.11
+
+[Strings]
+ManufacturerName = "SM-P350 WinRT Community"
+DiskName         = "SM-P350 Zinitix Touch Driver Disk"
+DeviceDesc       = "Samsung SM-P350 Zinitix BT532/BT541 Touchscreen (I2C5 0x20)"
+ServiceDesc      = "SM-P350 Zinitix BT532/BT541 KMDF Touch Driver"

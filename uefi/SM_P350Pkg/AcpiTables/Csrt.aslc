@@ -1,0 +1,74 @@
+/*
+ * Core System Resource Table (CSRT) for APQ8016 / SM-P350.
+ *
+ * Matches Qualcomm Snapdragon 410/210 Windows HAL Extension contract:
+ *   - VendorId "QCOM", DeviceId 0x100B -> HalExtQCWdogTimer.dll
+ *   - KPSS Watchdog MMIO: 0x0B017000, Sleep Clock: 32765 Hz, GSIV: 35 (SPI 3)
+ */
+
+#include "AcpiPlatform.h"
+
+#define EFI_ACPI_CSRT_SIGNATURE  SIGNATURE_32 ('C','S','R','T')
+#define CSRT_RD_TYPE_TIMER       0x0002
+#define CSRT_RD_SUBTYPE_TIMER    0x0000
+
+#pragma pack (1)
+typedef struct {
+  UINT32 Length;
+  UINT32 VendorId;
+  UINT32 SubvendorId;
+  UINT16 DeviceId;
+  UINT16 SubdeviceId;
+  UINT16 Revision;
+  UINT16 Reserved;
+  UINT32 SharedInfoLength;
+} CSRT_RESOURCE_GROUP_HEADER;
+
+typedef struct {
+  UINT32 Length;
+  UINT16 ResourceType;
+  UINT16 ResourceSubtype;
+  UINT32 Uid;
+  /* Qualcomm Wdog Timer Resource Info (20 bytes) */
+  UINT32 Flags;
+  UINT64 BaseAddress;
+  UINT32 FrequencyHz;
+  UINT32 InterruptGsiv;
+} CSRT_QCOM_WDOG_DESCRIPTOR;
+
+typedef struct {
+  EFI_ACPI_DESCRIPTION_HEADER Header;
+  CSRT_RESOURCE_GROUP_HEADER  WdogGroup;
+  CSRT_QCOM_WDOG_DESCRIPTOR   WdogDesc;
+} SM_P350_CSRT;
+#pragma pack ()
+
+SM_P350_CSRT Csrt = {
+  ACPI_HEADER_INIT (
+    EFI_ACPI_CSRT_SIGNATURE,
+    SM_P350_CSRT,
+    0
+  ),
+  {
+    sizeof (CSRT_RESOURCE_GROUP_HEADER) + sizeof (CSRT_QCOM_WDOG_DESCRIPTOR),
+    SIGNATURE_32 ('Q','C','O','M'), // VendorId = "QCOM"
+    0,                              // SubvendorId
+    0x100B,                         // DeviceId = Qualcomm KPSS Wdog (HalExtQCWdogTimer.dll)
+    0,                              // SubdeviceId
+    0,                              // Revision
+    0,                              // Reserved
+    0                               // SharedInfoLength
+  },
+  {
+    sizeof (CSRT_QCOM_WDOG_DESCRIPTOR),
+    CSRT_RD_TYPE_TIMER,
+    CSRT_RD_SUBTYPE_TIMER,
+    1,                              // UID
+    2,                              // Qualcomm Wdog flags/version
+    APQ8016_WDOG_BASE,              // 0x0B017000
+    32765,                          // 32.765 kHz sleep clock (0x7FFD)
+    APQ8016_GSIV_WDOG               // GSIV 35 (SPI 3)
+  }
+};
+
+VOID * CONST ReferenceAcpiTable = &Csrt;
