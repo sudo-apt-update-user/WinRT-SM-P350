@@ -129,6 +129,14 @@ if [[ "${BUILD_ONLY}" -ne 1 ]]; then
   }
 fi
 
+# Resolver rutas relativas (p. ej. './extracted_apq8016/hal_ext' cuando pkexec cambia el CWD a /root)
+if [[ -n "${HAL_DIR}" && "${HAL_DIR}" != /* && ! -d "${HAL_DIR}" && -d "${ROOT_DIR}/${HAL_DIR#./}" ]]; then
+  HAL_DIR="${ROOT_DIR}/${HAL_DIR#./}"
+fi
+if [[ -n "${DIAG_EFI}" && "${DIAG_EFI}" != /* && ! -f "${DIAG_EFI}" && -f "${ROOT_DIR}/${DIAG_EFI#./}" ]]; then
+  DIAG_EFI="${ROOT_DIR}/${DIAG_EFI#./}"
+fi
+
 if [[ -z "${DIAG_EFI}" ]]; then
   for cand in "${ROOT_DIR}/prebuilt/SM_P350Diag.efi" "${ROOT_DIR}/out/SM_P350Diag.efi"; do
     if [[ -f "${cand}" ]]; then
@@ -138,25 +146,61 @@ if [[ -z "${DIAG_EFI}" ]]; then
   done
 fi
 
-parse_hex_or_dec() {
-  local raw="${1:-}"
-  raw="${raw//[$'\r\n ']/}"
-  if [[ -z "${raw}" ]]; then
-    echo "0"
-    return
+query_lk2nd_partitions() {
+  # Consulta 'fastboot getvar all' (con fallback a getvar individual) y parsea de forma segura
+  # los tamaños hexadecimales que lk2nd formatea como "\t 0x%llx" (con TAB + espacio)
+  # y resuelve nombres de partición sin sensibilidad a mayúsculas (cache/CACHE, userdata/USERDATA).
+  local req_esp="$1"
+  local req_win="$2"
+  local all_out
+  all_out="$(fastboot getvar all 2>&1 || true)"
+  if ! grep -qi "partition-size:" <<<"${all_out}"; then
+    all_out+=$'\n'"$(fastboot getvar "partition-size:${req_esp}" 2>&1 || true)"
+    all_out+=$'\n'"$(fastboot getvar "partition-size:${req_esp^^}" 2>&1 || true)"
+    all_out+=$'\n'"$(fastboot getvar "partition-size:${req_win}" 2>&1 || true)"
+    all_out+=$'\n'"$(fastboot getvar "partition-size:${req_win^^}" 2>&1 || true)"
+    all_out+=$'\n'"$(fastboot getvar "max-download-size" 2>&1 || true)"
   fi
-  if [[ "${raw}" =~ ^0[xX][0-9a-fA-F]+$ ]]; then
-    printf "%d\n" "$((raw))"
-  elif [[ "${raw}" =~ ^[0-9]+$ ]]; then
-    printf "%d\n" "${raw}"
-  else
-    printf "%d\n" "$((16#${raw}))" 2>/dev/null || echo "0"
-  fi
-}
 
-get_fastboot_var() {
-  local key="$1"
-  fastboot getvar "${key}" 2>&1 | awk -F': ' -v k="${key}" '$0 ~ k":" {print $2; exit}'
+  python3 -c '
+import re, sys
+
+req_esp = sys.argv[1].lower()
+req_win = sys.argv[2].lower()
+text = sys.stdin.read()
+
+def parse_num(s: str) -> int:
+    s = re.sub(r"\s+", "", s or "")
+    if not s:
+        return 0
+    try:
+        if s.lower().startswith("0x"):
+            return int(s, 16)
+        if re.fullmatch(r"[0-9]+", s):
+            return int(s, 10)
+        if re.fullmatch(r"[0-9a-fA-F]+", s):
+            return int(s, 16)
+    except ValueError:
+        pass
+    return 0
+
+parts = {}
+for m in re.finditer(r"partition-size:([^:\r\n]+?)\s*:\s*([^\r\n]+)", text, re.IGNORECASE):
+    pname = m.group(1).strip()
+    pval = parse_num(m.group(2))
+    if pval > 0:
+        parts[pname.lower()] = (pname, pval)
+
+dl_bytes = 0
+m_dl = re.search(r"max-download-size\s*:\s*([^\r\n]+)", text, re.IGNORECASE)
+if m_dl:
+    dl_bytes = parse_num(m_dl.group(1))
+
+esp_real, esp_sz = parts.get(req_esp, (sys.argv[1], 0))
+win_real, win_sz = parts.get(req_win, (sys.argv[2], 0))
+
+print(f"{esp_real}\t{esp_sz}\t{win_real}\t{win_sz}\t{dl_bytes}")
+' "${req_esp}" "${req_win}" <<<"${all_out}"
 }
 
 ESP_BYTES=0
@@ -172,19 +216,18 @@ if [[ "${BUILD_ONLY}" -ne 1 ]]; then
   fi
   echo "  [+] Tablet detectada: ${FB_DEV}"
 
-  RAW_ESP="$(get_fastboot_var "partition-size:${ESP_PART}")"
-  RAW_WIN="$(get_fastboot_var "partition-size:${WIN_PART}")"
-  RAW_DL="$(get_fastboot_var "max-download-size")"
-
-  ESP_BYTES="$(parse_hex_or_dec "${RAW_ESP}")"
-  WIN_BYTES="$(parse_hex_or_dec "${RAW_WIN}")"
-  DL_BYTES="$(parse_hex_or_dec "${RAW_DL}")"
-  if [[ "${DL_BYTES}" -gt $((16 * 1024 * 1024)) ]]; then
+  IFS=$'\t' read -r REAL_ESP_PART ESP_BYTES REAL_WIN_PART WIN_BYTES DL_BYTES < <(query_lk2nd_partitions "${ESP_PART}" "${WIN_PART}")
+  ESP_PART="${REAL_ESP_PART}"
+  WIN_PART="${REAL_WIN_PART}"
+  if [[ "${DL_BYTES:-0}" -gt $((16 * 1024 * 1024)) ]]; then
     MAX_DL_BYTES="${DL_BYTES}"
   fi
+  echo "  [+] Partición ESP detectada : ${ESP_PART} ($(( ESP_BYTES / 1024 / 1024 )) MiB)"
+  echo "  [+] Partición WinRT detectada: ${WIN_PART} ($(( WIN_BYTES / 1024 / 1024 )) MiB) | max-download-size=$(( MAX_DL_BYTES / 1024 / 1024 )) MiB"
 
   if [[ "${ESP_BYTES}" -lt $((32 * 1024 * 1024)) ]]; then
-    echo "ERROR: No se pudo leer un tamaño válido (>= 32 MiB) para '${ESP_PART}' (valor='${RAW_ESP}')." >&2
+    echo "ERROR: No se pudo leer un tamaño válido (>= 32 MiB) para '${ESP_PART}' (${ESP_BYTES} bytes)." >&2
+    echo "       Ejecuta 'fastboot getvar all' para verificar el nombre exacto de las particiones." >&2
     exit 1
   fi
   if [[ "${WIN_BYTES}" -lt $((4096 * 1024 * 1024)) ]]; then
@@ -290,47 +333,61 @@ fi
 WIN_RAW="${WORK_DIR}/winrt-${WIN_PART}.raw"
 WIN_SIMG="${WORK_DIR}/winrt-${WIN_PART}.simg"
 ESP_IMG="${WORK_DIR}/esp-${ESP_PART}.img"
-rm -f "${WIN_RAW}" "${WIN_SIMG}" "${ESP_IMG}"
+ESP_SIMG="${WORK_DIR}/esp-${ESP_PART}.simg"
+rm -f "${WIN_RAW}" "${WIN_SIMG}" "${ESP_IMG}" "${ESP_SIMG}"
 
 echo "==> [3/7] Creando volumen NTFS (${WIN_MIB} MiB) y aplicando Windows 8.1 RT ARM32 (wimapply)..."
 truncate -s "${WIN_BYTES}" "${WIN_RAW}"
 mkfs.ntfs -F -f -L "WinRT_P350" "${WIN_RAW}" >/dev/null
 # wimapply directo al volumen NTFS preserva ACLs, enlaces simbólicos y reparse points de Windows
-wimapply "${WIM_PATH}" "${WIM_INDEX}" "${WIN_RAW}"
+WIM_APPLY_ARGS=()
+if [[ "${WIM_PATH,,}" == *.swm ]]; then
+  SWM_DIR="$(dirname "${WIM_PATH}")"
+  SWM_BASE="$(basename "${WIM_PATH}")"
+  SWM_PREFIX="${SWM_BASE%.[sS][wW][mM]}"
+  WIM_APPLY_ARGS+=( "--ref=${SWM_DIR}/${SWM_PREFIX}*.swm" "--ref=${SWM_DIR}/${SWM_PREFIX}*.SWM" )
+fi
+wimapply "${WIM_PATH}" "${WIM_INDEX}" "${WIN_RAW}" "${WIM_APPLY_ARGS[@]}"
 
 echo "==> [4/7] Inyectando extensiones HAL Qualcomm y plantillas de drivers SM-P350..."
-mount -o loop -t ntfs-3g "${WIN_RAW}" "${MNT_WIN}"
+mount -o loop -t ntfs-3g "${WIN_RAW}" "${MNT_WIN}" 2>/dev/null || mount -o loop "${WIN_RAW}" "${MNT_WIN}"
 
-SYS32="${MNT_WIN}/Windows/System32"
-[[ -d "${SYS32}" ]] || { echo "ERROR: No se encontró Windows/System32 tras aplicar el WIM (¿índice correcto?)." >&2; exit 1; }
+SYS32="$(find "${MNT_WIN}" -maxdepth 2 -type d -ipath "${MNT_WIN}/windows/system32" | head -n1 || true)"
+[[ -n "${SYS32}" && -d "${SYS32}" ]] || { echo "ERROR: No se encontró Windows/System32 tras aplicar el WIM (¿índice correcto?)." >&2; exit 1; }
 
 if [[ -n "${HAL_DIR}" && -d "${HAL_DIR}" ]]; then
   for req in HalExtQCTimer.dll HalExtQCWdogTimer.dll; do
-    if [[ -f "${HAL_DIR}/${req}" ]]; then
-      cp -f "${HAL_DIR}/${req}" "${SYS32}/${req}"
-      echo "  [+] Inyectado ${req} -> Windows/System32/"
+    FOUND_REQ="$(find "${HAL_DIR}" -maxdepth 2 -type f -iname "${req}" | head -n1 || true)"
+    if [[ -n "${FOUND_REQ}" && -f "${FOUND_REQ}" ]]; then
+      cp -f "${FOUND_REQ}" "${SYS32}/${req}"
+      echo "  [+] Inyectado $(basename "${FOUND_REQ}") -> Windows/System32/${req}"
     else
       echo "  [WARN] Falta ${req} en ${HAL_DIR} (requerido para evitar BSOD 0x5C en APQ8016)"
     fi
   done
-  shopt -s nullglob
-  for extra in "${HAL_DIR}"/HalExt*.dll; do
+  shopt -s nullglob nocaseglob
+  for extra in "${HAL_DIR}"/HalExt*.dll "${HAL_DIR}"/hal_ext/HalExt*.dll; do
+    [[ -f "${extra}" ]] || continue
     base="$(basename "${extra}")"
+    # Evitar duplicar HalExtQCTimer/HalExtQCWdogTimer con otra capitalización
+    if [[ "${base,,}" == "halextqctimer.dll" || "${base,,}" == "halextqcwdogtimer.dll" ]]; then
+      continue
+    fi
     if [[ ! -f "${SYS32}/${base}" ]]; then
       cp -f "${extra}" "${SYS32}/${base}"
       echo "  [+] Inyectado extra ${base}"
     fi
   done
-  # Copiar drivers adicionales (.inf/.sys/.cat) si el usuario colocó una carpeta drivers/ junto a hal_ext/
+  # Copiar drivers adicionales (.inf/.sys/.cat) si el usuario colocó archivos junto a hal_ext/
   mkdir -p "${MNT_WIN}/SM_P350_Drivers"
   for ext in inf sys cat dll; do
     for f in "${HAL_DIR}"/*."${ext}"; do
-      cp -f "${f}" "${MNT_WIN}/SM_P350_Drivers/" 2>/dev/null || true
+      [[ -f "${f}" ]] && cp -f "${f}" "${MNT_WIN}/SM_P350_Drivers/" 2>/dev/null || true
     done
   done
-  shopt -u nullglob
+  shopt -u nullglob nocaseglob
 else
-  echo "  [WARN] Sin --hal-dir: recuerda copiar HalExtQCTimer.dll y HalExtQCWdogTimer.dll en Windows/System32/."
+  echo "  [WARN] Sin --hal-dir (valor='${HAL_DIR}'): recuerda copiar HalExtQCTimer.dll y HalExtQCWdogTimer.dll en Windows/System32/."
 fi
 
 if [[ -d "${ROOT_DIR}/winrt-toolkit/inf-templates" ]]; then
@@ -345,20 +402,22 @@ mount -o loop -t vfat "${ESP_IMG}" "${MNT_ESP}"
 
 mkdir -p "${MNT_ESP}/EFI/Boot" "${MNT_ESP}/EFI/Microsoft/Boot/Fonts" "${MNT_ESP}/EFI/Microsoft/Boot/Resources"
 
-BOOTMGFW_SRC="${MNT_WIN}/Windows/Boot/EFI/bootmgfw.efi"
-if [[ -f "${BOOTMGFW_SRC}" ]]; then
+BOOTMGFW_SRC="$(find "${MNT_WIN}" -maxdepth 4 -type f -ipath "${MNT_WIN}/windows/boot/efi/bootmgfw.efi" | head -n1 || true)"
+if [[ -n "${BOOTMGFW_SRC}" && -f "${BOOTMGFW_SRC}" ]]; then
   cp -f "${BOOTMGFW_SRC}" "${MNT_ESP}/EFI/Microsoft/Boot/bootmgfw.efi"
   cp -f "${BOOTMGFW_SRC}" "${MNT_ESP}/EFI/Boot/bootarm.efi"
-  echo "  [+] Copiado bootmgfw.efi y bootarm.efi desde Windows/Boot/EFI/"
+  echo "  [+] Copiado bootmgfw.efi y bootarm.efi desde ${BOOTMGFW_SRC#${MNT_WIN}/}"
 else
   echo "  [WARN] No se encontró Windows/Boot/EFI/bootmgfw.efi dentro del WIM."
 fi
 
-if [[ -d "${MNT_WIN}/Windows/Boot/Fonts" ]]; then
-  cp -rf "${MNT_WIN}/Windows/Boot/Fonts/"* "${MNT_ESP}/EFI/Microsoft/Boot/Fonts/" 2>/dev/null || true
+WIN_FONTS="$(find "${MNT_WIN}" -maxdepth 3 -type d -ipath "${MNT_WIN}/windows/boot/fonts" | head -n1 || true)"
+if [[ -n "${WIN_FONTS}" && -d "${WIN_FONTS}" ]]; then
+  cp -rf "${WIN_FONTS}/"* "${MNT_ESP}/EFI/Microsoft/Boot/Fonts/" 2>/dev/null || true
 fi
-if [[ -d "${MNT_WIN}/Windows/Boot/Resources" ]]; then
-  cp -rf "${MNT_WIN}/Windows/Boot/Resources/"* "${MNT_ESP}/EFI/Microsoft/Boot/Resources/" 2>/dev/null || true
+WIN_RES="$(find "${MNT_WIN}" -maxdepth 3 -type d -ipath "${MNT_WIN}/windows/boot/resources" | head -n1 || true)"
+if [[ -n "${WIN_RES}" && -d "${WIN_RES}" ]]; then
+  cp -rf "${WIN_RES}/"* "${MNT_ESP}/EFI/Microsoft/Boot/Resources/" 2>/dev/null || true
 fi
 if [[ -n "${DIAG_EFI}" && -f "${DIAG_EFI}" ]]; then
   cp -f "${DIAG_EFI}" "${MNT_ESP}/SM_P350Diag.efi"
@@ -394,21 +453,24 @@ sync
 umount "${MNT_ESP}"
 umount "${MNT_WIN}"
 
-echo "==> [6/7] Convirtiendo volumen NTFS a Android Sparse Image para flasheo rápido por USB..."
+echo "==> [6/7] Convirtiendo volúmenes ESP y NTFS a Android Sparse Image para flasheo rápido por USB..."
 if command -v img2simg >/dev/null 2>&1; then
+  img2simg "${ESP_IMG}" "${ESP_SIMG}"
   img2simg "${WIN_RAW}" "${WIN_SIMG}"
-  echo "  [+] img2simg: $(du -h "${WIN_SIMG}" | awk '{print $1}') (desde ${WIN_MIB} MiB raw)"
+  echo "  [+] ESP sparse  : $(du -h "${ESP_SIMG}" | awk '{print $1}') (desde ${ESP_MIB} MiB raw)"
+  echo "  [+] WinRT sparse: $(du -h "${WIN_SIMG}" | awk '{print $1}') (desde ${WIN_MIB} MiB raw)"
 else
+  python3 "${ROOT_DIR}/tools/raw2simg.py" "${ESP_IMG}" "${ESP_SIMG}"
   python3 "${ROOT_DIR}/tools/raw2simg.py" "${WIN_RAW}" "${WIN_SIMG}"
 fi
-# Liberar el archivo raw gigante tras generar el .simg
+# Liberar el archivo raw gigante tras generar los .simg
 rm -f "${WIN_RAW}"
 
 if [[ "${BUILD_ONLY}" -eq 1 ]]; then
   echo ""
   echo "===================================================================="
   echo " Imágenes eMMC construidas (--build-only):"
-  echo "   ESP  : ${ESP_IMG} ($(du -h "${ESP_IMG}" | awk '{print $1}'))"
+  echo "   ESP  : ${ESP_SIMG} ($(du -h "${ESP_SIMG}" | awk '{print $1}'))"
   echo "   WinRT: ${WIN_SIMG} ($(du -h "${WIN_SIMG}" | awk '{print $1}'))"
   echo "===================================================================="
   exit 0
@@ -429,8 +491,8 @@ elif [[ "${CHUNK_MB}" -lt 32 ]]; then
 fi
 
 echo "==> [7/7] Flasheando directamente en la eMMC interna vía lk2nd Fastboot..."
-echo "  -> Flasheando ESP FAT32 en '${ESP_PART}'..."
-fastboot flash "${ESP_PART}" "${ESP_IMG}"
+echo "  -> Flasheando ESP FAT32 sparse en '${ESP_PART}'..."
+fastboot -S "${CHUNK_MB}M" flash "${ESP_PART}" "${ESP_SIMG}"
 
 echo "  -> Flasheando Windows 8.1 RT NTFS sparse en '${WIN_PART}' (bloques de ${CHUNK_MB}M)..."
 fastboot -S "${CHUNK_MB}M" flash "${WIN_PART}" "${WIN_SIMG}"

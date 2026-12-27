@@ -67,8 +67,15 @@ fetch_partition() {
 
 echo "==> [3/3] Respaldando particiones críticas de la eMMC (sin TWRP)..."
 SAVED=0
-for part in boot efs param persist fsg recovery; do
+for want in boot efs param persist fsg recovery; do
+  # Resolver nombre real respetando mayúsculas/minúsculas de la tabla GPT de lk2nd
+  actual="$(grep -ioE "partition-size:${want}:" "${OUT_DIR}/fastboot-partitions.txt" | head -n1 | cut -d: -f2 || true)"
+  part="${actual:-${want}}"
   if fetch_partition "${part}"; then
+    # Asegurar enlace/nombre en minúsculas (p. ej. boot.img) para el rollback del Studio
+    if [[ "${part}" != "${want}" && -f "${OUT_DIR}/${part}.img" && ! -f "${OUT_DIR}/${want}.img" ]]; then
+      ln -sf "${part}.img" "${OUT_DIR}/${want}.img"
+    fi
     SAVED=$((SAVED + 1))
   fi
 done

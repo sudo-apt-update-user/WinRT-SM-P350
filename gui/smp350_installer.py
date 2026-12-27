@@ -599,7 +599,10 @@ def build_action_command(action: str, params: dict[str, Any], dry_run: bool) -> 
             "--yes",
         ]
         if hal_dir:
-            cmd += ["--hal-dir", hal_dir]
+            hal_p = Path(hal_dir).expanduser()
+            if not hal_p.is_absolute():
+                hal_p = (ROOT_DIR / hal_p).resolve()
+            cmd += ["--hal-dir", str(hal_p)]
         if diag:
             cmd += ["--diag-efi", str(diag)]
         if smp:
