@@ -395,6 +395,26 @@ if [[ -d "${ROOT_DIR}/winrt-toolkit/inf-templates" ]]; then
   cp -rf "${ROOT_DIR}/winrt-toolkit/inf-templates/"* "${MNT_WIN}/SM_P350_Drivers/inf-templates/" 2>/dev/null || true
 fi
 
+# Parcheo offline del registro SYSTEM:
+#  - Activa DisplayParameters=1 (códigos hex exactos en BSOD)
+#  - Desactiva drivers OEM extranjeros (NVIDIA Tegra 4 / Surface 2) con Start=0/1
+#  - Si existe qcsdhc.sys (DragonBoard 410c / Lumia FFU), lo copia y registra como Start=0
+SYSTEM_HIVE="$(find "${SYS32}" -maxdepth 2 -type f -ipath "${SYS32}/config/system" | head -n1 || true)"
+if [[ -n "${SYSTEM_HIVE}" && -f "${SYSTEM_HIVE}" && -f "${ROOT_DIR}/tools/patch_winrt_system_hive.py" ]]; then
+  PATCH_ARGS=()
+  if [[ -n "${HAL_DIR}" && -d "${HAL_DIR}" ]]; then
+    QCSDHC_SRC="$(find "${HAL_DIR}" "$(dirname "${HAL_DIR}")" -maxdepth 4 -type f -iname "qcsdhc.sys" 2>/dev/null | head -n1 || true)"
+    if [[ -n "${QCSDHC_SRC}" && -f "${QCSDHC_SRC}" ]]; then
+      DRV_DIR="$(find "${SYS32}" -maxdepth 1 -type d -iname "drivers" | head -n1 || true)"
+      [[ -n "${DRV_DIR}" ]] || { DRV_DIR="${SYS32}/drivers"; mkdir -p "${DRV_DIR}"; }
+      cp -f "${QCSDHC_SRC}" "${DRV_DIR}/qcsdhc.sys"
+      echo "  [+] Inyectado qcsdhc.sys (DragonBoard 410c / Qualcomm SDHC) -> Windows/System32/drivers/qcsdhc.sys"
+      PATCH_ARGS+=( "--register-qcsdhc" )
+    fi
+  fi
+  python3 "${ROOT_DIR}/tools/patch_winrt_system_hive.py" "${SYSTEM_HIVE}" "${PATCH_ARGS[@]}" || true
+fi
+
 echo "==> [5/7] Construyendo volumen ESP FAT32 (${ESP_MIB} MiB) con bootmgfw.efi y BCD nativo..."
 truncate -s "${ESP_BYTES}" "${ESP_IMG}"
 mkfs.vfat -F 32 -n "SMP350_ESP" "${ESP_IMG}" >/dev/null

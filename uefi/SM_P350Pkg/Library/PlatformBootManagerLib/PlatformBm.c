@@ -550,21 +550,35 @@ PlatformRegisterSetupKey(
 )
 {
   EFI_STATUS                   Status;
-  EFI_INPUT_KEY                PowerBtn;
+  EFI_INPUT_KEY                VolUpBtn;
+  EFI_INPUT_KEY                EscKey;
   EFI_BOOT_MANAGER_LOAD_OPTION BootOption;
 
   //
-  // Map Home (Enter) to Boot Manager Menu during BDS timeout
+  // Map Volume Up (SCAN_UP) and USB ESC (SCAN_ESC) to UEFI Boot Manager Menu
+  // during BDS timeout (keeps Home/Enter free for menu selection).
   //
-  PowerBtn.ScanCode    = SCAN_NULL;
-  PowerBtn.UnicodeChar = CHAR_CARRIAGE_RETURN;
   Status = EfiBootManagerGetBootManagerMenu(&BootOption);
   ASSERT_EFI_ERROR(Status);
+
+  VolUpBtn.ScanCode    = SCAN_UP;
+  VolUpBtn.UnicodeChar = CHAR_NULL;
   Status = EfiBootManagerAddKeyOptionVariable(
-      NULL, 
-      (UINT16) BootOption.OptionNumber, 
-      0, 
-      &PowerBtn, 
+      NULL,
+      (UINT16) BootOption.OptionNumber,
+      0,
+      &VolUpBtn,
+      NULL
+  );
+  ASSERT (Status == EFI_SUCCESS || Status == EFI_ALREADY_STARTED);
+
+  EscKey.ScanCode    = SCAN_ESC;
+  EscKey.UnicodeChar = CHAR_NULL;
+  Status = EfiBootManagerAddKeyOptionVariable(
+      NULL,
+      (UINT16) BootOption.OptionNumber,
+      0,
+      &EscKey,
       NULL
   );
   ASSERT (Status == EFI_SUCCESS || Status == EFI_ALREADY_STARTED);
