@@ -27,3 +27,9 @@ out/*.efi
 *.cat
 winrt-payload/
 hal-drivers/
+
+# User eMMC partition backups & direct eMMC build staging (NEVER commit)
+backups/
+work_emmc/
+*.simg
+

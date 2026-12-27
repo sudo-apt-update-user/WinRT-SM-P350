@@ -134,24 +134,26 @@
             <text x="151" y="264" text-anchor="middle" fill="#fde047" font-size="7.5">Android boot queda intacto</text>
           </g>
 
-          <!-- Pantalla 2: microSD ESP Test -->
+          <!-- Pantalla 2: Respaldo eMMC sin TWRP -->
           <g id="screen-2" class="screen-view">
             <rect x="65" y="60" width="172" height="28" rx="3" fill="#0f2940" />
-            <text x="74" y="78" fill="#22d3ee" font-size="9.5" font-weight="700" font-family="monospace">GPT microSD · ESP TEST</text>
-            <rect x="76" y="106" width="150" height="96" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
-            <rect x="88" y="120" width="126" height="24" rx="3" fill="#00b7f1" />
-            <text x="151" y="136" text-anchor="middle" fill="#041524" font-size="9" font-weight="800">SMP350_ESP (FAT32)</text>
-            <text x="90" y="162" fill="#e2e8f0" font-size="8" font-family="monospace">\EFI\Boot\bootarm.efi</text>
-            <text x="90" y="176" fill="#38bdf8" font-size="8" font-family="monospace">\SM_P350Diag.efi</text>
-            <text x="90" y="190" fill="#94a3b8" font-size="8" font-family="monospace">\startup.nsh</text>
-            <text x="151" y="232" text-anchor="middle" fill="#34d399" font-size="9" font-weight="600">Imagen 64 MB verificada</text>
-            <text x="151" y="250" text-anchor="middle" fill="#94a3b8" font-size="8">Inserta la microSD en la ranura</text>
-            <text x="151" y="264" text-anchor="middle" fill="#94a3b8" font-size="8">lateral derecha de la SM-P350</text>
+            <text x="74" y="78" fill="#22d3ee" font-size="9" font-weight="700" font-family="monospace">eMMC BACKUP · lk2nd</text>
+            <rect x="74" y="102" width="154" height="106" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+            <rect x="86" y="116" width="130" height="22" rx="3" fill="#00b7f1" />
+            <text x="151" y="131" text-anchor="middle" fill="#041524" font-size="8.5" font-weight="800">SIN TWRP · SIN SD</text>
+            <text x="88" y="156" fill="#6ee7b7" font-size="8" font-family="monospace">✓ boot.img (Android)</text>
+            <text x="88" y="170" fill="#6ee7b7" font-size="8" font-family="monospace">✓ efs.img (MAC/IMEI)</text>
+            <text x="88" y="184" fill="#38bdf8" font-size="8" font-family="monospace">✓ param + persist</text>
+            <text x="88" y="198" fill="#94a3b8" font-size="7.5" font-family="monospace">fastboot fetch → PC</text>
+            <text x="151" y="232" text-anchor="middle" fill="#34d399" font-size="8.5" font-weight="600">eMMC 16 GB protegida</text>
+            <text x="151" y="250" text-anchor="middle" fill="#94a3b8" font-size="7.8">sbl1 / aboot / tz / recovery</text>
+            <text x="151" y="264" text-anchor="middle" fill="#94a3b8" font-size="7.8">nunca se modifican</text>
           </g>
 
           <!-- Pantalla 3: lk2nd + UEFI SM_P350Diag -->
           <g id="screen-3" class="screen-view">
             <rect x="58" y="49" width="186" height="248" fill="#030712" />
+            <rect x="58" y="49" width="186" height="5" fill="#00b7f1" />
             <text x="66" y="68" fill="#38bdf8" font-size="8.5" font-family="monospace" font-weight="700">SM-P350 UEFI Pre-Flight</text>
             <line x1="66" y1="74" x2="236" y2="74" stroke="#1e293b" stroke-width="1" />
             <text x="66" y="92" fill="#e2e8f0" font-size="7.5" font-family="monospace">[1] GOP 768x1024 BGRX32</text>
@@ -160,18 +162,18 @@
             <text x="66" y="140" fill="#34d399" font-size="7.5" font-family="monospace">    TZ overlaps: 0 (SAFE)</text>
             <text x="66" y="160" fill="#e2e8f0" font-size="7.5" font-family="monospace">[3] ACPI 5.0 Tables</text>
             <text x="66" y="174" fill="#34d399" font-size="7.5" font-family="monospace">    FACP APIC GTDT CSRT OK</text>
-            <text x="66" y="194" fill="#e2e8f0" font-size="7.5" font-family="monospace">[4] TLMM GPIOs (0x1000)</text>
-            <text x="66" y="208" fill="#38bdf8" font-size="7.5" font-family="monospace">    Vol+107 Home109 SD38</text>
-            <text x="66" y="228" fill="#e2e8f0" font-size="7.5" font-family="monospace">[5] FAT32 Scan FS0:</text>
-            <text x="66" y="242" fill="#facc15" font-size="7.5" font-family="monospace">    [FOUND] bootarm.efi</text>
-            <text x="66" y="274" fill="#94a3b8" font-size="7.5" font-family="monospace">Shell&gt; _</text>
+            <text x="66" y="194" fill="#e2e8f0" font-size="7.5" font-family="monospace">[5] eMMC 16 GB &amp; GPT</text>
+            <text x="66" y="208" fill="#38bdf8" font-size="7.5" font-family="monospace">    cache + userdata GUIDs</text>
+            <text x="66" y="228" fill="#e2e8f0" font-size="7.5" font-family="monospace">[6] WinRT Bootloader</text>
+            <text x="66" y="242" fill="#facc15" font-size="7.5" font-family="monospace">    Auto-boot vía BDS</text>
+            <text x="66" y="274" fill="#94a3b8" font-size="7.5" font-family="monospace">[HOME] → Shell&gt; _</text>
           </g>
 
-          <!-- Pantalla 4: Windows 8.1 RT Metro Tiles -->
+          <!-- Pantalla 4: Windows 8.1 RT directo en eMMC -->
           <g id="screen-4" class="screen-view">
             <rect x="58" y="49" width="186" height="248" fill="#091f36" />
             <text x="70" y="74" fill="#fff" font-size="14" font-weight="300">Inicio</text>
-            <text x="176" y="72" fill="#38bdf8" font-size="8" font-weight="700">RT 8.1</text>
+            <text x="166" y="72" fill="#38bdf8" font-size="8" font-weight="700">RT 8.1 eMMC</text>
             <!-- Metro Live Tiles -->
             <rect x="70" y="86" width="76" height="48" fill="#00b7f1" />
             <text x="76" y="126" fill="#fff" font-size="7.5" font-weight="600">Escritorio</text>
@@ -184,29 +186,29 @@
             <rect x="182" y="140" width="50" height="46" fill="#f59e0b" />
             <text x="187" y="178" fill="#fff" font-size="7">Touch</text>
             <rect x="70" y="192" width="162" height="40" fill="#0e7490" />
-            <text x="78" y="210" fill="#e0f2fe" font-size="8" font-weight="700">GPT microSD · WinRT_P350</text>
-            <text x="78" y="224" fill="#bae6fd" font-size="7">256M ESP + NTFS + HalExtQC*.dll</text>
+            <text x="78" y="210" fill="#e0f2fe" font-size="8" font-weight="700">eMMC: cache(ESP) + userdata</text>
+            <text x="78" y="224" fill="#bae6fd" font-size="7">Sparse NTFS + BCD nativo Linux</text>
             <rect x="70" y="242" width="162" height="38" fill="#111827" stroke="#00b7f1" stroke-width="1" />
-            <text x="78" y="259" fill="#38bdf8" font-size="7.5" font-family="monospace">bootmgfw.efi + bootarm.efi</text>
+            <text x="78" y="259" fill="#38bdf8" font-size="7.5" font-family="monospace">bootmgfw.efi + BCD locate</text>
             <text x="78" y="272" fill="#94a3b8" font-size="7" font-family="monospace">onecpu=on · testsigning=on</text>
           </g>
 
-          <!-- Pantalla 5: Fase 4 y Rollback -->
+          <!-- Pantalla 5: Arranque Permanente, Fase 4 y Rollback -->
           <g id="screen-5" class="screen-view">
             <rect x="58" y="49" width="186" height="248" fill="#0b1324" />
-            <text x="68" y="70" fill="#38bdf8" font-size="9" font-weight="700">PERIFÉRICOS · FASE 4</text>
+            <text x="68" y="70" fill="#38bdf8" font-size="9" font-weight="700">PERMANENTE · ROLLBACK</text>
             <rect x="66" y="82" width="170" height="28" rx="3" fill="#064e3b" />
-            <text x="74" y="100" fill="#6ee7b7" font-size="8">✓ MDP5 768x1024 · SDHC · USB OTG</text>
-            <rect x="66" y="116" width="170" height="28" rx="3" fill="#1e293b" />
-            <text x="74" y="134" fill="#fbbf24" font-size="8">⚙ Wacom S-Pen (I2C3 0x56)</text>
+            <text x="74" y="100" fill="#6ee7b7" font-size="8">✓ BOOT: UEFI → WinRT eMMC</text>
+            <rect x="66" y="116" width="170" height="28" rx="3" fill="#0c4a6e" />
+            <text x="74" y="134" fill="#7dd3fc" font-size="8">✓ RECOVERY: lk2nd rescate</text>
             <rect x="66" y="150" width="170" height="28" rx="3" fill="#1e293b" />
-            <text x="74" y="168" fill="#fbbf24" font-size="8">⚙ Zinitix Touch (I2C5 0x20)</text>
+            <text x="74" y="168" fill="#fbbf24" font-size="8">⚙ Wacom S-Pen (I2C3 0x56)</text>
             <rect x="66" y="184" width="170" height="28" rx="3" fill="#1e293b" />
-            <text x="74" y="202" fill="#93c5fd" font-size="8">⚙ Botones PNP0C40 · MAX77849</text>
+            <text x="74" y="202" fill="#fbbf24" font-size="8">⚙ Zinitix Touch (I2C5 0x20)</text>
             <rect x="66" y="226" width="170" height="56" rx="4" fill="#172554" stroke="#3b82f6" />
-            <text x="74" y="246" fill="#fff" font-size="8.5" font-weight="700">Rollback Seguro a Android</text>
-            <text x="74" y="262" fill="#bfdbfe" font-size="7.5">Reinicio normal arranca Android</text>
-            <text x="74" y="274" fill="#bfdbfe" font-size="7.5">si lk2nd está solo en RECOVERY.</text>
+            <text x="74" y="246" fill="#fff" font-size="8.5" font-weight="700">Rollback en 1 clic</text>
+            <text x="74" y="262" fill="#bfdbfe" font-size="7.5">Restaura boot.img original desde</text>
+            <text x="74" y="274" fill="#bfdbfe" font-size="7.5">backups/ vía lk2nd en cualquier momento.</text>
           </g>
 
           <!-- Botón físico Home -->
@@ -247,19 +249,19 @@
         </button>
         <button class="step-item" data-step="2">
           <span class="step-num">2</span>
-          <span class="step-meta"><strong>microSD de Diagnóstico</strong><small>Grabar imagen ESP 64 MB</small></span>
+          <span class="step-meta"><strong>Respaldo eMMC (Sin TWRP)</strong><small>boot, efs y tabla vía lk2nd</small></span>
         </button>
         <button class="step-item" data-step="3">
           <span class="step-num">3</span>
-          <span class="step-meta"><strong>Arrancar UEFI en RAM</strong><small>fastboot boot + SM_P350Diag</small></span>
+          <span class="step-meta"><strong>UEFI y Diagnóstico eMMC</strong><small>fastboot boot + SM_P350Diag</small></span>
         </button>
         <button class="step-item" data-step="4">
           <span class="step-num">4</span>
-          <span class="step-meta"><strong>Desplegar Windows 8.1 RT</strong><small>HAL Qualcomm + WIM en microSD</small></span>
+          <span class="step-meta"><strong>Instalar WinRT en eMMC</strong><small>Directo a cache + userdata</small></span>
         </button>
         <button class="step-item" data-step="5">
           <span class="step-num">5</span>
-          <span class="step-meta"><strong>Fase 4 y Rollback</strong><small>S-Pen, táctil y vuelta a Android</small></span>
+          <span class="step-meta"><strong>Permanente y Rollback</strong><small>BOOT UEFI, Fase 4 y Android</small></span>
         </button>
       </nav>
     </aside>
@@ -272,12 +274,12 @@
           <div class="panel-head">
             <span class="phase-badge">FASE 0 · ANFITRIÓN UBUNTU</span>
             <h2>Prepara tu PC Ubuntu y verifica los binarios</h2>
-            <p>Comprobamos que tienes <code>heimdall</code>, <code>fastboot</code>, <code>wimapply</code>, reglas <code>udev</code> y que los binarios en <code>prebuilt/</code> están íntegros.</p>
+            <p>Comprobamos que tienes <code>heimdall</code>, <code>fastboot</code>, <code>wimapply</code>, <code>img2simg</code>, reglas <code>udev</code> y que los binarios en <code>prebuilt/</code> están íntegros.</p>
           </div>
 
           <div class="metro-grid">
             <div class="tile tile-cyan">
-              <h3>Herramientas de Flasheo y microSD</h3>
+              <h3>Herramientas de Flasheo y eMMC</h3>
               <div id="tools-badges" class="badge-list">Cargando herramientas...</div>
               <label class="checkbox-row">
                 <input type="checkbox" id="chk-build-deps" />
@@ -295,7 +297,7 @@
           </div>
 
           <div class="notice-bar">
-            <strong>Respaldo obligatorio:</strong> Antes de flashear nada, ten a mano tu firmware stock oficial de SM-P350 (Odin) o un respaldo TWRP de <code>boot</code>/<code>recovery</code>/<code>efs</code>. Flashear <code>lk2nd</code> activa el fuse Knox (<code>0x1</code>).
+            <strong>Sin TWRP ni microSD:</strong> En el Paso 2 podrás respaldar <code>boot</code>, <code>efs</code>, <code>param</code> y <code>persist</code> directamente desde <code>lk2nd</code> antes de instalar Windows 8.1 RT en la eMMC interna.
           </div>
         </article>
 
@@ -304,7 +306,7 @@
           <div class="panel-head">
             <span class="phase-badge">FASE 1 · BOOTLOADER SECUNDARIO</span>
             <h2>Instala <code>lk2nd</code> en la partición <code>RECOVERY</code></h2>
-            <p>Al instalar <code>lk2nd</code> en <strong>RECOVERY</strong> conservas Android intacto en <code>BOOT</code>: si reinicias normalmente, la SM-P350 vuelve a Android.</p>
+            <p>Al instalar <code>lk2nd</code> en <strong>RECOVERY</strong> conservas Android intacto en <code>BOOT</code> y ganas Fastboot nativo (incluso para respaldos sin TWRP).</p>
           </div>
 
           <div class="callout-steps">
@@ -340,30 +342,56 @@
         <!-- PASO 2 -->
         <article class="step-panel" id="panel-2">
           <div class="panel-head">
-            <span class="phase-badge">FASE 2A · MICROSD DE DIAGNÓSTICO</span>
-            <h2>Graba la microSD ESP con <code>SM_P350Diag.efi</code></h2>
-            <p>Esta imagen GPT FAT32 de 64 MB permite probar UEFI, pantalla MDP5, aislamiento TrustZone y lectura de microSD <strong>antes</strong> de instalar Windows 8.1 RT.</p>
+            <span class="phase-badge">FASE 2A · RESPALDO eMMC SIN TWRP</span>
+            <h2>Inspecciona y respalda tu eMMC vía <code>lk2nd</code></h2>
+            <p>No necesitas TWRP ni tarjeta SD. Entra a <code>lk2nd</code> con <strong>Power + Vol+ + Home</strong> y guarda una copia de <code>boot</code>, <code>efs</code>, <code>param</code> y <code>persist</code> en tu Ubuntu antes de tocar nada.</p>
           </div>
 
-          <div class="tile tile-slate">
-            <div class="tile-row-between">
-              <h3>Selecciona tu tarjeta microSD (disco raíz Ubuntu bloqueado)</h3>
-              <button class="btn-ghost" id="btn-reload-disks-2">↻ Buscar microSD</button>
+          <div class="metro-grid">
+            <div class="tile tile-slate">
+              <h3>1. Leer tabla de particiones eMMC</h3>
+              <p class="tile-desc">Consulta los tamaños reales de <code>cache</code> (ESP) y <code>userdata</code> (Windows) reportados por <code>lk2nd</code>.</p>
+              <button class="btn-secondary" id="btn-emmc-partitions">Inspeccionar particiones eMMC</button>
             </div>
-            <div id="disk-list-2" class="disk-grid">Buscando discos extraíbles...</div>
-            <div class="action-row">
-              <button class="btn-primary" id="btn-write-esp" disabled>Grabar sm-p350-esp-test.img en microSD</button>
-              <span class="hint-text">Se pedirá confirmación escribiendo el nombre del disco.</span>
+
+            <div class="tile tile-cyan">
+              <h3>2. Respaldo obligatorio sin TWRP</h3>
+              <p class="tile-desc">Usa <code>fastboot fetch</code> de <code>lk2nd</code> para copiar <code>boot.img</code>, <code>efs.img</code>, <code>param.img</code> y <code>persist.img</code> a <code>backups/</code>.</p>
+              <button class="btn-primary" id="btn-backup-emmc">Respaldar boot / efs / param ahora</button>
             </div>
           </div>
+
+          <div class="tile tile-slate" style="margin-top: 12px;">
+            <div class="tile-row-between">
+              <h3>Respaldos guardados en Ubuntu (<code>backups/</code>)</h3>
+              <span class="hint-text">Se usa automáticamente para volver a Android en Paso 5</span>
+            </div>
+            <div id="backup-list-2" class="backup-list">
+              <div class="backup-row"><span>Aún no hay respaldos guardados en backups/.</span></div>
+            </div>
+          </div>
+
+          <details class="guide-details" style="margin-top: 12px;">
+            <summary>Opcional: Grabar microSD ESP de prueba (solo si además quieres probar con tarjeta SD)</summary>
+            <div style="margin-top: 10px;">
+              <div class="tile-row-between">
+                <span style="font-size:0.82rem;color:var(--muted);">Selecciona microSD (disco raíz Ubuntu bloqueado):</span>
+                <button class="btn-ghost" id="btn-reload-disks-2">↻ Buscar microSD</button>
+              </div>
+              <div id="disk-list-2" class="disk-grid" style="margin-top:8px;">Buscando discos extraíbles...</div>
+              <div class="action-row" style="margin-top:10px;">
+                <button class="btn-secondary" id="btn-write-esp" disabled>Grabar sm-p350-esp-test.img en microSD</button>
+              </div>
+            </div>
+          </details>
         </article>
 
         <!-- PASO 3 -->
         <article class="step-panel" id="panel-3">
           <div class="panel-head">
-            <span class="phase-badge">FASE 2B · ARRANQUE UEFI EN RAM</span>
-            <h2>Arranca EDK2 ARM32 en RAM vía <code>fastboot boot</code></h2>
-            <p>Inserta la microSD recién grabada en la SM-P350, entra en <code>lk2nd</code> manteniendo <strong>Power + Vol+ + Home</strong> y arranca UEFI sin tocar la eMMC.</p>
+            <span class="phase-badge">FASE 2B · UEFI Y DIAGNÓSTICO eMMC</span>
+            <h2>Arranca EDK2 ARM32 en RAM y audita la eMMC interna</h2>
+            <p>Sin SD ni cambios en disco: entra en <code>lk2nd</code> (<strong>Power + Vol+ + Home</strong>) y arranca UEFI en RAM. Si aún no hay Windows instalado, abrirá <code>SM_P350Diag</code> automáticamente con la info de tu eMMC.</p>
           </div>
 
           <div class="tile tile-slate">
@@ -379,15 +407,15 @@
             <div class="variant-grid" id="uefi-variants">
               <label class="variant-card selected">
                 <input type="radio" name="uefi-variant" value="up-debug" checked />
-                <span class="v-tag rec">RECOMENDADA</span>
+                <span class="v-tag rec">DIAGNÓSTICO</span>
                 <strong>UP · DEBUG</strong>
-                <small>1 núcleo · Logs tempranos en pantalla</small>
+                <small>1 núcleo · Logs tempranos + pantalla limpia</small>
               </label>
               <label class="variant-card">
                 <input type="radio" name="uefi-variant" value="up-release" />
-                <span class="v-tag">ESTABLE</span>
+                <span class="v-tag">WINRT UP</span>
                 <strong>UP · RELEASE</strong>
-                <small>1 núcleo · Optimizado -O2</small>
+                <small>1 núcleo · Recomendado para arrancar WinRT</small>
               </label>
               <label class="variant-card">
                 <input type="radio" name="uefi-variant" value="smp-debug" />
@@ -406,12 +434,11 @@
           </div>
 
           <div class="checklist-card">
-            <h4>¿Qué debes verificar en la pantalla de la SM-P350?</h4>
+            <h4>¿Qué verás en la pantalla de la SM-P350 con el nuevo UEFI?</h4>
             <ul>
-              <li><code>[1] GOP 768x1024 BGRX32</code> sin colores invertidos ni rayas.</li>
-              <li><code>[2] TZ/TIMA overlaps: 0 (SAFE)</code> y sin reinicio brusco.</li>
-              <li><code>[3] ACPI 5.0</code> mostrando <code>FACP</code>, <code>APIC</code>, <code>GTDT</code>, <code>CSRT</code>, <code>DSDT</code>.</li>
-              <li><code>[5] Volume FS0: [FOUND] \EFI\Boot\bootarm.efi</code>.</li>
+              <li>Pantalla 100% limpia (sin códigos <code>[1m[37m</code>) con <code>[1] GOP 768x1024 BGRX32</code> y <code>[2] TZ overlaps: 0 (SAFE)</code>.</li>
+              <li><code>[5] eMMC / microSD BlockIO &amp; GPT Inspector</code>: confirma tu <strong>eMMC de ~15 GB</strong>, el <code>DiskGUID</code> y si <code>userdata</code> tiene etiqueta <code>[BasicData]</code>.</li>
+              <li>Pulsa <strong>HOME</strong> para salir del diagnóstico a <code>Shell&gt;</code> (o durante los 3 s iniciales para abrir el Boot Manager Menu).</li>
             </ul>
           </div>
         </article>
@@ -419,13 +446,22 @@
         <!-- PASO 4 -->
         <article class="step-panel" id="panel-4">
           <div class="panel-head">
-            <span class="phase-badge">FASE 3 · WINDOWS 8.1 RT ARM32</span>
-            <h2>Prepara la microSD de Windows 8.1 RT desde Ubuntu</h2>
-            <p>Usa tu propia imagen <code>install.wim</code> de Windows 8.1 RT ARM32 y tus HAL Qualcomm (<code>HalExtQCTimer.dll</code> / <code>HalExtQCWdogTimer.dll</code>).</p>
+            <span class="phase-badge">FASE 3 · INSTALACIÓN DIRECTA WINDOWS 8.1 RT ARM32</span>
+            <h2>Instala Windows 8.1 RT directo en la eMMC interna (sin SD)</h2>
+            <p>Usa las particiones existentes <code>cache</code> (ESP FAT32 + BCD nativo) y <code>userdata</code> (NTFS sparse) vía <code>lk2nd</code> — <strong>sin TWRP, sin microSD y sin tocar la tabla GPT ni los bootloaders</strong>.</p>
           </div>
 
-          <div class="tile tile-slate">
-            <h3>A. Extraer extensiones HAL Qualcomm (opcional si ya las tienes)</h3>
+          <details class="guide-details">
+            <summary>¿Dónde conseguir la imagen Windows 8.1 RT ARM32 y los drivers Qualcomm APQ8016?</summary>
+            <ul>
+              <li><strong>Imagen Windows 8.1 RT ARM32 (<code>.iso</code> / <code>install.wim</code>):</strong> descarga oficial de <em>Microsoft Surface Recovery Image</em> para Surface RT / Surface 2 (requiere número de serie Surface) o medios oficiales de Visual Studio / MSDN para Windows RT 8.1 ARM32 (Update 3).</li>
+              <li><strong>Drivers HAL Qualcomm obligatorios (<code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code>):</strong> extráelos de una imagen oficial de <strong>Windows 10 IoT Core para DragonBoard 410c</strong> (mismo SoC <code>APQ8016</code>, página oficial <code>ms-iot</code> de Microsoft) o de una FFU oficial de <strong>Windows Phone 8.1</strong> con Snapdragon 400/410 (p. ej. <em>LG Lancet</em> MSM8916 o <em>Lumia 640 / 640 XL</em>).</li>
+              <li><strong>BCD nativo incluido:</strong> este instalador crea <code>\EFI\Microsoft\Boot\BCD</code> directamente en Ubuntu con <code>testsigning=on</code>, <code>nointegritychecks=on</code>, <code>onecpu=on</code> y modo <code>locate</code> (sin necesitar PC con Windows).</li>
+            </ul>
+          </details>
+
+          <div class="tile tile-slate" style="margin-top: 10px;">
+            <h3>A. Extraer extensiones HAL Qualcomm desde MainOS (opcional si ya tienes las DLL)</h3>
             <div class="input-row">
               <input type="text" id="inp-mainos" placeholder="Carpeta MainOS montada (ej. /mnt/mainos)" />
               <button class="btn-ghost" data-browse-target="inp-mainos" data-browse-mode="dir">Explorar…</button>
@@ -433,38 +469,112 @@
             </div>
           </div>
 
-          <div class="tile tile-cyan">
-            <h3>B. Desplegar WIM ARM32 + HAL + cargador UEFI en microSD (≥ 16 GB)</h3>
-            <div class="form-grid">
-              <div class="field">
-                <label>Archivo Windows 8.1 RT ARM32 (<code>.wim</code> / <code>.esd</code>)</label>
-                <div class="input-row">
-                  <input type="text" id="inp-wim" placeholder="/ruta/a/install_win81rt_arm.wim" />
-                  <button class="btn-ghost" data-browse-target="inp-wim" data-browse-mode="wim">Explorar…</button>
+          <div style="margin-top: 10px;">
+            <div class="mode-tabs" role="tablist">
+              <button class="mode-tab active" data-deploy-tab="emmc">eMMC Interna (Permanente · Sin SD)</button>
+              <button class="mode-tab" data-deploy-tab="sd">Tarjeta microSD (Opcional)</button>
+            </div>
+          </div>
+
+          <!-- TAB eMMC INTERNA -->
+          <div id="tab-emmc" class="tab-pane active">
+            <div class="tile tile-cyan">
+              <h3>B. Construir y flashear directo a eMMC (<code>cache</code> + <code>userdata</code>)</h3>
+              <div class="form-grid">
+                <div class="field">
+                  <label>Imagen Windows 8.1 RT ARM32 (<code>.iso</code>, <code>.wim</code> o <code>.esd</code>)</label>
+                  <div class="input-row">
+                    <input type="text" id="inp-emmc-src" placeholder="/ruta/a/Windows8.1RT_ARM.iso o install.wim" />
+                    <button class="btn-ghost" data-browse-target="inp-emmc-src" data-browse-mode="wim">Explorar…</button>
+                  </div>
+                </div>
+                <div class="field field-sm">
+                  <label>Índice WIM</label>
+                  <input type="number" id="inp-emmc-idx" value="1" min="1" />
+                </div>
+                <div class="field">
+                  <label>Carpeta con <code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code></label>
+                  <div class="input-row">
+                    <input type="text" id="inp-emmc-hal" placeholder="./extracted_apq8016/hal_ext" />
+                    <button class="btn-ghost" data-browse-target="inp-emmc-hal" data-browse-mode="dir">Explorar…</button>
+                  </div>
                 </div>
               </div>
-              <div class="field field-sm">
-                <label>Índice WIM</label>
-                <input type="number" id="inp-wim-index" value="1" min="1" />
+
+              <div class="emmc-opts-row">
+                <label style="font-size:0.8rem;color:var(--muted);">Perfil BCD:
+                  <select id="sel-emmc-profile">
+                    <option value="up" selected>UP (1 núcleo · Recomendado 1er arranque)</option>
+                    <option value="smp">SMP (4 núcleos MP Parking)</option>
+                  </select>
+                </label>
+                <label style="font-size:0.8rem;color:var(--muted);">ESP:
+                  <select id="sel-emmc-esp">
+                    <option value="cache" selected>cache (~200-300 MiB)</option>
+                    <option value="system">system</option>
+                  </select>
+                </label>
+                <label style="font-size:0.8rem;color:var(--muted);">Windows C:\:
+                  <select id="sel-emmc-win">
+                    <option value="userdata" selected>userdata (~11-12 GiB)</option>
+                    <option value="system">system</option>
+                  </select>
+                </label>
               </div>
-              <div class="field">
-                <label>Carpeta con <code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code></label>
-                <div class="input-row">
-                  <input type="text" id="inp-hal-dir" placeholder="./extracted_apq8016/hal_ext" />
-                  <button class="btn-ghost" data-browse-target="inp-hal-dir" data-browse-mode="dir">Explorar…</button>
+
+              <div class="emmc-opts-row">
+                <label class="checkbox-row">
+                  <input type="checkbox" id="chk-emmc-boot-test" checked />
+                  <span>Al terminar de flashear, arrancar UEFI en RAM automáticamente para probar Windows</span>
+                </label>
+                <label class="checkbox-row">
+                  <input type="checkbox" id="chk-emmc-build-only" />
+                  <span>Solo construir <code>work_emmc/*.img/.simg</code> sin flashear por USB todavía</span>
+                </label>
+              </div>
+
+              <div class="action-row">
+                <button class="btn-primary" id="btn-install-emmc">Instalar Windows 8.1 RT directo en eMMC</button>
+                <span class="hint-text">Pon la SM-P350 en <code>lk2nd</code> (Power + Vol+ + Home). Se pedirá confirmar escribiendo <code>EMMC</code>.</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB microSD OPCIONAL -->
+          <div id="tab-sd" class="tab-pane">
+            <div class="tile tile-slate">
+              <h3>B. Desplegar WIM ARM32 + HAL + cargador UEFI en microSD (≥ 16 GB)</h3>
+              <div class="form-grid">
+                <div class="field">
+                  <label>Archivo Windows 8.1 RT ARM32 (<code>.wim</code> / <code>.esd</code>)</label>
+                  <div class="input-row">
+                    <input type="text" id="inp-wim" placeholder="/ruta/a/install_win81rt_arm.wim" />
+                    <button class="btn-ghost" data-browse-target="inp-wim" data-browse-mode="wim">Explorar…</button>
+                  </div>
+                </div>
+                <div class="field field-sm">
+                  <label>Índice WIM</label>
+                  <input type="number" id="inp-wim-index" value="1" min="1" />
+                </div>
+                <div class="field">
+                  <label>Carpeta con <code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code></label>
+                  <div class="input-row">
+                    <input type="text" id="inp-hal-dir" placeholder="./extracted_apq8016/hal_ext" />
+                    <button class="btn-ghost" data-browse-target="inp-hal-dir" data-browse-mode="dir">Explorar…</button>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div class="tile-row-between" style="margin-top: 12px;">
-              <label style="font-size: 0.85rem; color: var(--muted);">Selecciona la microSD destino:</label>
-              <button class="btn-ghost" id="btn-reload-disks-4">↻ Refrescar discos</button>
-            </div>
-            <div id="disk-list-4" class="disk-grid">Buscando discos extraíbles...</div>
+              <div class="tile-row-between" style="margin-top: 12px;">
+                <label style="font-size: 0.85rem; color: var(--muted);">Selecciona la microSD destino:</label>
+                <button class="btn-ghost" id="btn-reload-disks-4">↻ Refrescar discos</button>
+              </div>
+              <div id="disk-list-4" class="disk-grid">Buscando discos extraíbles...</div>
 
-            <div class="action-row">
-              <button class="btn-primary" id="btn-prepare-winrt" disabled>Crear microSD Windows 8.1 RT</button>
-              <span class="hint-text">Al terminar verás los comandos finales de <code>bcdboot</code>/<code>bcdedit</code>.</span>
+              <div class="action-row">
+                <button class="btn-primary" id="btn-prepare-winrt" disabled>Crear microSD Windows 8.1 RT</button>
+                <span class="hint-text">Al terminar verás los comandos finales de BCD.</span>
+              </div>
             </div>
           </div>
         </article>
@@ -472,26 +582,50 @@
         <!-- PASO 5 -->
         <article class="step-panel" id="panel-5">
           <div class="panel-head">
-            <span class="phase-badge">FASE 4 · PERIFÉRICOS Y ROLLBACK</span>
-            <h2>Estado de periféricos SM-P350 y vuelta segura a Android</h2>
-            <p>Usa un hub <strong>USB OTG alimentado</strong> con teclado/ratón durante el primer inicio de Windows 8.1 RT mientras traes los drivers KMDF de Fase 4.</p>
+            <span class="phase-badge">FASE 4 · ARRANQUE PERMANENTE, PERIFÉRICOS Y ROLLBACK</span>
+            <h2>Haz permanente Windows 8.1 RT en <code>BOOT</code> o vuelve a Android</h2>
+            <p>Primero prueba arrancar Windows 8.1 RT desde la eMMC usando <strong>UEFI en RAM</strong>. Solo cuando confirme arranque, flashea UEFI a <code>BOOT</code> manteniendo <code>lk2nd</code> siempre en <code>RECOVERY</code>.</p>
           </div>
 
-          <div class="periph-grid">
-            <div class="periph-card ok"><strong>Pantalla PLS 768×1024</strong><span>MDP5 BGRX32 · GOP BasicDisplay</span></div>
-            <div class="periph-card ok"><strong>eMMC + microSD</strong><span>QCOM2466 / PNP0D40 · CD GPIO 38</span></div>
+          <div class="metro-grid">
+            <div class="tile tile-cyan">
+              <h3>1. Hacer permanente el arranque UEFI → WinRT</h3>
+              <p class="tile-desc">Al flashear UEFI en <code>BOOT</code>, encender normalmente la SM-P350 arrancará directo a Windows 8.1 RT desde la eMMC (y <strong>Power + Vol+ + Home</strong> siempre abrirá <code>lk2nd</code>).</p>
+              <div class="emmc-opts-row">
+                <label style="font-size:0.8rem;color:var(--muted);">Imagen UEFI para <code>BOOT</code>:
+                  <select id="sel-perm-variant">
+                    <option value="up-release" selected>UP · RELEASE (Recomendado)</option>
+                    <option value="smp-release">SMP · RELEASE (4 núcleos)</option>
+                    <option value="up-debug">UP · DEBUG (con logs)</option>
+                    <option value="smp-debug">SMP · DEBUG (4 núcleos + logs)</option>
+                  </select>
+                </label>
+              </div>
+              <div class="action-row">
+                <button class="btn-secondary" id="btn-test-ram-perm">Probar primero en RAM</button>
+                <button class="btn-warn" id="btn-flash-uefi-boot">Flashear UEFI permanente en BOOT</button>
+              </div>
+            </div>
+
+            <div class="tile tile-slate">
+              <h3>2. Rollback rápido a Android (desde <code>backups/</code>)</h3>
+              <p class="tile-desc">Restaura tu <code>boot.img</code> original respaldado en el Paso 2 vía <code>lk2nd</code> (o usa tu firmware stock Samsung en Download Mode).</p>
+              <div class="emmc-opts-row">
+                <select id="sel-restore-backup" style="flex:1;min-width:180px;">
+                  <option value="">Sin respaldos con boot.img todavía</option>
+                </select>
+                <button class="btn-secondary" id="btn-restore-boot" disabled>Restaurar Android BOOT</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="periph-grid" style="margin-top: 12px;">
+            <div class="periph-card ok"><strong>Pantalla PLS 768×1024</strong><span>MDP5 BGRX32 · Verificado en hardware real</span></div>
+            <div class="periph-card ok"><strong>eMMC 16 GB + microSD</strong><span>SDHC1/2 · cache(ESP) + userdata(NTFS)</span></div>
             <div class="periph-card ok"><strong>USB 2.0 OTG</strong><span>ChipIdea 0x078D9000 · PNP0D20</span></div>
             <div class="periph-card wip"><strong>S-Pen Wacom EMR</strong><span>I2C3 0x56 · ACPI\WCOM5000 (INF listo)</span></div>
             <div class="periph-card wip"><strong>Táctil Zinitix BT532</strong><span>I2C5 0x20 · ACPI\ZNTX0532 (INF listo)</span></div>
             <div class="periph-card wip"><strong>Botones &amp; Hall</strong><span>Home 109 / Vol+ 107 / Hall 52 · PNP0C40</span></div>
-          </div>
-
-          <div class="tile tile-slate" style="margin-top: 14px;">
-            <h3>Volver a Android Stock (Rollback)</h3>
-            <ol class="rollback-list">
-              <li>Si instalaste <code>lk2nd</code> solo en <code>RECOVERY</code> y arrancaste UEFI con <code>fastboot boot</code>: <strong>mantén Power 10 s y reinicia normal</strong>. Android arranca sin cambios.</li>
-              <li>Para restaurar la partición <code>RECOVERY</code> original: entra a Download Mode y ejecuta <code>heimdall flash --RECOVERY stock-recovery.img</code> (o flashea tu paquete <code>AP_*.tar.md5</code> oficial en Odin).</li>
-            </ol>
           </div>
         </article>
       </div>

@@ -11,6 +11,7 @@
  */
 
 #include <Uefi.h>
+#include <Uefi/UefiGpt.h>
 #include <IndustryStandard/Acpi.h>
 #include <Guid/Acpi.h>
 #include <Guid/FileInfo.h>
@@ -22,6 +23,7 @@
 #include <Library/UefiApplicationEntryPoint.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiLib.h>
+#include <Protocol/BlockIo.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
 #include <Protocol/SimpleFileSystem.h>
@@ -35,6 +37,14 @@
 #define APQ8016_MDP_VP_0_RGB_0_BASE    (APQ8016_MDP_BASE + 0x15000U)
 #define APQ8016_MDP_VP_0_DMA_0_BASE    (APQ8016_MDP_BASE + 0x25000U)
 #define APQ8016_TLMM_BASE              0x01000000U
+
+STATIC CONST EFI_GUID mBasicDataPartGuid = {
+  0xEBD0A0A2, 0xB9E5, 0x4433, { 0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7 }
+};
+
+STATIC CONST EFI_GUID mEfiSystemPartGuid = {
+  0xC12A7328, 0xF81F, 0x11D2, { 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B }
+};
 
 STATIC
 BOOLEAN
@@ -286,6 +296,151 @@ CheckGpios (
 }
 
 STATIC
+BOOLEAN
+CaseInsensitiveEq16 (
+  IN CONST CHAR16 *A,
+  IN CONST CHAR16 *B
+  )
+{
+  while (*A != L'\0' && *B != L'\0') {
+    CHAR16 Ca = (*A >= L'A' && *A <= L'Z') ? (*A + (L'a' - L'A')) : *A;
+    CHAR16 Cb = (*B >= L'A' && *B <= L'Z') ? (*B + (L'a' - L'A')) : *B;
+    if (Ca != Cb) {
+      return FALSE;
+    }
+    A++;
+    B++;
+  }
+  return (*A == L'\0' && *B == L'\0');
+}
+
+STATIC
+BOOLEAN
+IsInterestingGptName (
+  IN CONST CHAR16 *Name
+  )
+{
+  CONST CHAR16 *Watch[] = {
+    L"boot", L"recovery", L"efs", L"cache", L"system", L"userdata",
+    L"SMP350_ESP", L"WinRT_P350", L"ESP", L"WINRT"
+  };
+  UINTN idx;
+  for (idx = 0; idx < ARRAY_SIZE (Watch); idx++) {
+    if (CaseInsensitiveEq16 (Name, Watch[idx])) {
+      return TRUE;
+    }
+  }
+  return FALSE;
+}
+
+STATIC
+VOID
+CheckBlockIoAndGpt (
+  VOID
+  )
+{
+  EFI_STATUS Status;
+  UINTN      HandleCount = 0;
+  EFI_HANDLE *Handles    = NULL;
+  UINTN      i;
+  UINTN      DiskNum     = 0;
+
+  Print (L"\n[5] eMMC / microSD BlockIO & GPT Inspector\n");
+  Status = gBS->LocateHandleBuffer (
+                  ByProtocol,
+                  &gEfiBlockIoProtocolGuid,
+                  NULL,
+                  &HandleCount,
+                  &Handles
+                );
+  if (EFI_ERROR (Status) || HandleCount == 0) {
+    Print (L"  [WARN] No BlockIo devices found (%r)\n", Status);
+    return;
+  }
+
+  for (i = 0; i < HandleCount; i++) {
+    EFI_BLOCK_IO_PROTOCOL *Blk = NULL;
+    UINT32                BlkSize;
+    UINT64                TotalMiB;
+    UINT8                 *HdrBuf;
+    EFI_PARTITION_TABLE_HEADER *Gpt;
+
+    Status = gBS->HandleProtocol (Handles[i], &gEfiBlockIoProtocolGuid, (VOID **)&Blk);
+    if (EFI_ERROR (Status) || Blk == NULL || Blk->Media == NULL || !Blk->Media->MediaPresent) {
+      continue;
+    }
+    if (Blk->Media->LogicalPartition) {
+      continue;
+    }
+
+    BlkSize  = Blk->Media->BlockSize;
+    TotalMiB = RShiftU64 (MultU64x32 (Blk->Media->LastBlock + 1, BlkSize), 20);
+    Print (
+      L"  Disk #%u: %lu MiB (blk=%u, removable=%u)\n",
+      (UINT32)DiskNum++, TotalMiB, BlkSize, Blk->Media->RemovableMedia ? 1 : 0
+    );
+
+    if (BlkSize < 512 || BlkSize > 4096) {
+      continue;
+    }
+
+    HdrBuf = AllocateZeroPool (BlkSize);
+    if (HdrBuf == NULL) {
+      continue;
+    }
+    Status = Blk->ReadBlocks (Blk, Blk->Media->MediaId, 1, BlkSize, HdrBuf);
+    if (!EFI_ERROR (Status)) {
+      Gpt = (EFI_PARTITION_TABLE_HEADER *)HdrBuf;
+      if (Gpt->Header.Signature == EFI_PTAB_HEADER_ID &&
+          Gpt->NumberOfPartitionEntries > 0 &&
+          Gpt->SizeOfPartitionEntry >= sizeof (EFI_PARTITION_ENTRY))
+      {
+        UINTN  NumEntries = MIN ((UINTN)Gpt->NumberOfPartitionEntries, 128U);
+        UINTN  EntBytes   = NumEntries * Gpt->SizeOfPartitionEntry;
+        UINTN  ReadBytes  = ((EntBytes + BlkSize - 1) / BlkSize) * BlkSize;
+        UINT8  *EntBuf    = AllocateZeroPool (ReadBytes);
+
+        Print (L"    GPT DiskGUID: %g (%u entries)\n", &Gpt->DiskGUID, (UINT32)NumEntries);
+
+        if (EntBuf != NULL) {
+          Status = Blk->ReadBlocks (Blk, Blk->Media->MediaId, Gpt->PartitionEntryLBA, ReadBytes, EntBuf);
+          if (!EFI_ERROR (Status)) {
+            UINTN e;
+            for (e = 0; e < NumEntries; e++) {
+              EFI_PARTITION_ENTRY *P = (EFI_PARTITION_ENTRY *)(EntBuf + e * Gpt->SizeOfPartitionEntry);
+              if (P->StartingLBA == 0 && P->EndingLBA == 0) {
+                continue;
+              }
+              if (IsInterestingGptName (P->PartitionName)) {
+                UINT64 PartMiB = RShiftU64 (MultU64x32 ((P->EndingLBA - P->StartingLBA) + 1, BlkSize), 20);
+                CONST CHAR16 *TypeTag = L"Other";
+                if (CompareGuid (&P->PartitionTypeGUID, &mBasicDataPartGuid)) {
+                  TypeTag = L"BasicData";
+                } else if (CompareGuid (&P->PartitionTypeGUID, &mEfiSystemPartGuid)) {
+                  TypeTag = L"ESP";
+                }
+                Print (
+                  L"    p%-2u %-10s %5lu MiB [%s] %g\n",
+                  (UINT32)(e + 1),
+                  P->PartitionName,
+                  PartMiB,
+                  TypeTag,
+                  &P->UniquePartitionGUID
+                );
+              }
+            }
+          }
+          FreePool (EntBuf);
+        }
+      }
+    }
+    FreePool (HdrBuf);
+  }
+
+  FreePool (Handles);
+}
+
+STATIC
 VOID
 ScanWindowsBootLoaders (
   VOID
@@ -298,9 +453,10 @@ ScanWindowsBootLoaders (
   CONST CHAR16 *Targets[] = {
     L"\\EFI\\Boot\\bootarm.efi",
     L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+    L"\\EFI\\Microsoft\\Boot\\BCD",
   };
 
-  Print (L"\n[5] FAT32 Storage Scan (eMMC / microSD) for Windows 8.1 RT Bootloaders\n");
+  Print (L"\n[6] FAT32 Storage Scan (eMMC / microSD) for Windows 8.1 RT\n");
   Status = gBS->LocateHandleBuffer (
                   ByProtocol,
                   &gEfiSimpleFileSystemProtocolGuid,
@@ -309,7 +465,7 @@ ScanWindowsBootLoaders (
                   &Handles
                 );
   if (EFI_ERROR (Status) || HandleCount == 0) {
-    Print (L"  No FAT32 SimpleFileSystem volumes detected (%r).\n", Status);
+    Print (L"  No FAT32 SimpleFileSystem volumes detected yet (%r).\n", Status);
     return;
   }
 
@@ -348,6 +504,19 @@ UefiMain (
   IN EFI_SYSTEM_TABLE *SystemTable
   )
 {
+  EFI_LOADED_IMAGE_PROTOCOL *LoadedImage = NULL;
+  BOOLEAN                   ShouldPause  = FALSE;
+
+  if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&LoadedImage)) &&
+      LoadedImage != NULL &&
+      LoadedImage->LoadOptions != NULL &&
+      LoadedImage->LoadOptionsSize >= 6)
+  {
+    if (StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"pause") != NULL) {
+      ShouldPause = TRUE;
+    }
+  }
+
   Print (L"====================================================================\n");
   Print (L" SM-P350 (gt5note8wifi / APQ8016) Windows 8.1 RT UEFI Pre-Flight\n");
   Print (L"====================================================================\n");
@@ -356,8 +525,18 @@ UefiMain (
   CheckMemoryMapSafety ();
   CheckAcpiTables ();
   CheckGpios ();
+  CheckBlockIoAndGpt ();
   ScanWindowsBootLoaders ();
 
-  Print (L"\nDone. From UEFI Shell, run fs0:\\EFI\\Boot\\bootarm.efi to launch WinRT.\n");
+  if (ShouldPause && gST->ConIn != NULL) {
+    EFI_INPUT_KEY Key;
+    UINTN         Idx;
+    Print (L"\n[Pulsa HOME / Vol+ / Vol- o cualquier tecla para abrir UEFI Shell]\n");
+    gST->ConIn->Reset (gST->ConIn, FALSE);
+    gBS->WaitForEvent (1, &gST->ConIn->WaitForKey, &Idx);
+    gST->ConIn->ReadKeyStroke (gST->ConIn, &Key);
+  } else {
+    Print (L"\nDone. Boot Windows via UEFI Boot Manager (not from UEFI Shell).\n");
+  }
   return EFI_SUCCESS;
 }

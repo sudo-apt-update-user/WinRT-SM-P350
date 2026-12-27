@@ -3,12 +3,13 @@
 Stack completo construido desde código fuente para llevar **Windows 8.1 RT (ARM32)** a la tablet **Samsung Galaxy Tab A 8.0 (2015) con S Pen, Wi-Fi (`SM-P350`, codename `gt5note8wifi`, Qualcomm Snapdragon 410 `APQ8016`)**.
 
 > **Separación estricta de evidencia:**
-> * **Verificado en host / compilación cruzada / QEMU ARM32:** compilación limpia desde cero de `lk2nd` (con soporte explícito `gt5note8wifi` / `P350*`), firmware EDK2 ARM32 UEFI `SM_P350Pkg` (4 variantes: UP/SMP × DEBUG/RELEASE), tablas ACPI 5.0 compiladas y desensambladas con `iasl -d`, empaquetado Android Boot Image + `SEANDROIDENFORCE` + archivos `.tar` para Odin, imagen microSD GPT FAT32 ESP de prueba y ejecución de `SM_P350Diag.efi` bajo UEFI ARM32 en QEMU (`qemu-system-arm` + `AAVMF32`).
-> * **Pendiente de validación en hardware físico SM-P350:** ejecución real bajo `aboot`/`tz.mbn` de Samsung, verificación visual del cambio de formato MDP5 a BGRX32 (`768×1024`), enumeración real de `sdhc_2`/microSD y eMMC, arranque del kernel de Windows 8.1 RT y desarrollo/firma de drivers KMDF de Fase 4 (táctil Zinitix, S-Pen Wacom EMR, batería MAX77849, Wi-Fi WCN3620, audio TFA9895).
+> * **Verificado en hardware físico SM-P350 (`gt5note8wifi`):** `lk2nd` flasheado en `recovery` con Fastboot activo, transición live del pipe MDP5 (`RGB_0` -> `0x83000000`, `768×1024 BGRX32`), ejecución completa de EDK2 ARM32 UEFI con MMU ARMv7 (aislando Samsung TIMA/TZ), tablas ACPI 5.0 publicadas, botón físico **Home** operativo y **`Shell>` interactivo en pantalla real**.
+> * **Verificado en host / compilación cruzada / QEMU ARM32:** compilación limpia de `lk2nd`, las 4 variantes UEFI (`UP/SMP × DEBUG/RELEASE`), `SM_P350Diag.efi` (incluyendo inspector `[5] BlockIO/GPT`), generador nativo de `BCD` (`tools/create_winrt_bcd.py` validado con `hivexml`/`hivexsh`), conversor sparse (`tools/raw2simg.py` validado byte a byte con `simg2img`) y scripts de respaldo/instalación directa en eMMC sin TWRP.
+> * **Pendiente de validación en hardware físico SM-P350:** lectura de particiones/respaldo eMMC vía `lk2nd`, inspección `[5]` de GPT real de `userdata` (`BasicData`) en `SM_P350Diag.efi`, arranque real del kernel de Windows 8.1 RT desde eMMC interna y drivers KMDF de Fase 4 (táctil Zinitix, S-Pen Wacom EMR, batería MAX77849, Wi-Fi WCN3620, audio TFA9895).
 
 ---
 
-## Inicio rápido en Ubuntu (con Asistente Gráfico GUI o por terminal)
+## Inicio rápido en Ubuntu (Directo en la eMMC interna, SIN TWRP ni microSD)
 
 Todos los binarios compilados ya vienen en `prebuilt/`. Desde tu PC con Ubuntu:
 
@@ -18,11 +19,11 @@ git clone https://github.com/sudo-apt-update-user/WinRT-SM-P350.git
 cd WinRT-SM-P350
 bash scripts/launch_gui.sh
 ```
-*(No requiere instalar paquetes Python extra; incluye detección USB en vivo, diagrama interactivo de botones de la SM-P350, selector seguro de microSD, verificación SHA-256, consola en tiempo real y modo **Simulación Dry-Run**. Para añadir un icono al menú de Ubuntu: `bash scripts/launch_gui.sh --install-desktop`).*
+*(No requiere instalar paquetes Python extra; incluye detección USB en vivo, respaldo eMMC sin TWRP vía `lk2nd`, instalación permanente directa en `cache` + `userdata`, flasheo permanente de UEFI en `boot` con rollback en 1 clic a Android, guía integrada de ISO/drivers, consola SSE en tiempo real y modo **Simulación Dry-Run**. Para añadir un icono al menú de Ubuntu: `bash scripts/launch_gui.sh --install-desktop`).*
 
 ---
 
-### Opción manual por terminal
+### Opción manual por terminal (Sin TWRP, directo a eMMC)
 
 ### 1. Clonar y verificar archivos
 ```bash
@@ -48,31 +49,45 @@ fastboot devices
 fastboot getvar all
 ```
 
-### 4. Fase 2 — Probar UEFI ARM32 en RAM y diagnóstico `SM_P350Diag.efi`
-1. Graba la microSD ESP de diagnóstico (**verifica el disco con `lsblk` y reemplaza `/dev/sdX`**):
-   ```bash
-   xz -dk prebuilt/sm-p350-esp-test.img.xz
-   sudo dd if=prebuilt/sm-p350-esp-test.img of=/dev/sdX bs=4M status=progress conv=fsync
-   ```
-2. Inserta esa microSD en la tablet (en modo `lk2nd` fastboot) y arranca UEFI en RAM:
-   ```bash
-   fastboot boot prebuilt/uefi-sm-p350-up-debug.img
-   ```
-
-### 5. Fase 3 — Preparar la microSD con tu imagen Windows 8.1 RT ARM32
+### 4. Fase 2 — Respaldar particiones críticas de la eMMC (SIN TWRP) y diagnosticar GPT
+Con la tablet en `lk2nd` Fastboot, respalda `boot`, `efs`, `param`, `persist`, `fsg` y `recovery` a `./backups/`:
 ```bash
-# Extraer HalExtQCTimer.dll y HalExtQCWdogTimer.dll desde tu MainOS WP8.1/DB410c montado:
+bash winrt-toolkit/backup_emmc_ubuntu.sh
+```
+Prueba el firmware UEFI limpio en RAM (sin escribir nada aún) y revisa la sección **`[5] eMMC / microSD BlockIO & GPT Inspector`** de `SM_P350Diag` (pulsa **Home** dentro de 3 s en el arranque para abrir el menú UEFI si quieres entrar a diagnóstico/Shell):
+```bash
+fastboot boot prebuilt/uefi-sm-p350-up-debug.img
+```
+
+### 5. Fase 3 — Instalar Windows 8.1 RT ARM32 directamente en la eMMC interna
+Reutiliza las particiones GPT de fábrica **`cache`** (ESP FAT32 + BCD nativo generado en Ubuntu) y **`userdata`** (NTFS sparse flasheado por `lk2nd`), **sin modificar la tabla GPT ni tocar `sbl1`, `aboot`, `tz`, `efs` ni `recovery`**:
+```bash
+# Extraer HalExtQCTimer.dll y HalExtQCWdogTimer.dll desde DragonBoard 410c IoT / WP8.1:
 bash winrt-toolkit/extract_hal_drivers_ubuntu.sh /mnt/mainos ./extracted_apq8016
 
-# Particionar GPT, aplicar WIM ARM32, inyectar HAL y copiar bootmgfw.efi/bootarm.efi:
-sudo bash winrt-toolkit/prepare_winrt_sdcard_ubuntu.sh \
-  --device /dev/sdX \
-  --wim ./install_win81rt_arm.wim \
+# Generar ESP+BCD nativo + imagen NTFS sparse y flashear directo a cache + userdata vía lk2nd:
+sudo bash winrt-toolkit/install_winrt_emmc_ubuntu.sh \
+  --source ./win81rt_arm32.iso \
   --wim-index 1 \
   --hal-dir ./extracted_apq8016/hal_ext \
   --diag-efi ./prebuilt/SM_P350Diag.efi
 ```
-Al terminar, sigue las instrucciones que imprime el script para generar `\EFI\Microsoft\Boot\BCD` (y consulta [`docs/BRINGUP-GUIDE.md`](docs/BRINGUP-GUIDE.md) para la guía completa, diagnóstico de errores y rollback a Android stock).
+*(También acepta `--wim /ruta/install.wim` o `.esd`; si prefieres instalar en microSD opcional en lugar de la eMMC, sigue estando disponible `winrt-toolkit/prepare_winrt_sdcard_ubuntu.sh` y la pestaña secundaria del Studio).*
+
+### 6. Fase 4 — Probar arranque desde eMMC y hacer UEFI permanente en `boot`
+1. Prueba primero en RAM sin sobrescribir `boot`:
+   ```bash
+   fastboot boot prebuilt/uefi-sm-p350-up-debug.img
+   ```
+   UEFI ahora detecta automáticamente `\EFI\Microsoft\Boot\bootmgfw.efi` en la partición ESP y lo arranca directo desde `BdsDxe` (evitando el bug `0x5C` del UEFI Shell).
+2. Cuando confirme arranque estable, haz permanente UEFI en `boot` (conservando `lk2nd` en `recovery` para rescate):
+   ```bash
+   fastboot flash boot prebuilt/uefi-sm-p350-up-debug.img
+   ```
+   Rollback inmediato a Android en cualquier momento desde `lk2nd`:
+   ```bash
+   fastboot flash boot backups/<fecha>/boot.img
+   ```
 
 ---
 
@@ -84,32 +99,36 @@ WinRT-SM-P350/
 │   ├── HARDWARE-MAP.md                  # Mapa de memoria 2 GB, MMIO APQ8016, GSIVs y GPIOs SM-P350
 │   └── BRINGUP-GUIDE.md                 # Guía detallada por fases (Ubuntu + Windows, solución de problemas y rollback)
 ├── gui/
-│   ├── smp350_installer.py              # Backend Python 3 stdlib (detección USB/discos, SHA-256, SSE, Dry-Run)
+│   ├── smp350_installer.py              # Backend Python 3 stdlib (USB, respaldo eMMC sin TWRP, flash directo, SHA-256, SSE, Dry-Run)
 │   └── static/                          # Interfaz Metro Lab + SVG interactivo SM-P350 (index.html, style.css, app.js, icon.svg)
 ├── patches/
 │   └── lk2nd/
 │       └── 0001-add-samsung-gt5note8wifi-sm-p350.patch
 ├── scripts/
 │   ├── launch_gui.sh                    # Lanza el instalador guiado GUI (+ --install-desktop para menú Ubuntu)
-│   ├── setup_ubuntu_host.sh             # Instala heimdall, fastboot, wimtools y reglas udev en Ubuntu
+│   ├── setup_ubuntu_host.sh             # Instala heimdall, fastboot, wimtools, img2simg y reglas udev en Ubuntu
 │   └── build_uefi.sh                    # Compila BootShim + DTB + EDK2 ARM32 + boot.img + Odin .tar
 ├── tools/
-│   └── mkbootimg_p350.py                # Empaquetador Android bootimg v0 + DTB + SEANDROIDENFORCE + Odin tar
+│   ├── mkbootimg_p350.py                # Empaquetador Android bootimg v0 + DTB + SEANDROIDENFORCE + Odin tar
+│   ├── create_winrt_bcd.py              # Generador nativo en Python del registro UEFI BCD (locate / GPT + testsigning + onecpu)
+│   └── raw2simg.py                      # Conversor raw -> Android sparse (.simg) compatible con lk2nd sin dependencias externas
 ├── uefi/
-│   ├── BootShim/                        # BootShim ARM32 (relocación segura a 0x80200000, 128 B)
+│   ├── BootShim/                        # BootShim ARM32 (relocación segura a 0x80200000 + cabecera zImage + DTB)
 │   ├── device_specific/                 # Stub DTB APQ8016/SM-P350 (qcom,msm-id=247, board-id=0xF708FF01)
 │   └── SM_P350Pkg/                      # Paquete EDK2 ARM32 completo para APQ8016 / SM-P350
 │       ├── AcpiTables/                  # Tablas ACPI 5.0 desde fuente (FADT, MADT UP/SMP, GTDT, CSRT, DBG2, SPCR, DSDT)
-│       ├── Application/SM_P350Diag/     # Utilidad UEFI pre-flight (GOP/MDP5, auditoría TZ/TIMA, ACPI, TLMM, FAT32)
+│       ├── Application/SM_P350Diag/     # Utilidad UEFI pre-flight (GOP/MDP5, TZ/TIMA, ACPI, TLMM, BlockIO/GPT eMMC, FAT32)
 │       ├── Devices/                     # Perfiles DSC gt5note8wifi.dsc (UP) y gt5note8wifi_smp.dsc (SMP 4-core)
 │       ├── Drivers/                     # SimpleFbDxe (MDP5 BGRA32), SmbiosPlatformDxe, ClockDxe, SdhciMMCHSDxe, TLMM, SPMI, Keypad
 │       ├── Include/                     # DeviceMemoryMap.h (aislamiento TZ/TIMA NO-MAP), iomap.h, irqs.h, clock.h
-│       ├── Library/                     # SM_P350PkgMem.c, msm8916-clock.c, KeypadDeviceImplLib, ResetSystemLib (PS_HOLD)
+│       ├── Library/                     # PlatformBootManagerLib (auto-boot Windows BdsDxe), SM_P350PkgMem, clocks, Keypad, Reset
 │       └── PrePi/                       # Inicialización temprana + reconfiguración live de pipe MDP5 a BGRA32
 ├── winrt-toolkit/
-│   ├── create_esp_test_img.py           # Genera imagen microSD GPT FAT32 ESP de prueba con SM_P350Diag.efi
+│   ├── backup_emmc_ubuntu.sh            # Respaldo de boot/efs/param/persist/fsg/recovery vía lk2nd SIN TWRP
+│   ├── install_winrt_emmc_ubuntu.sh     # Instalador directo en eMMC interna (ESP en cache + NTFS sparse en userdata + BCD nativo)
+│   ├── create_esp_test_img.py           # Genera imagen GPT FAT32 ESP de prueba con SM_P350Diag.efi
 │   ├── extract_hal_drivers_ubuntu.sh    # Extrae HAL/drivers APQ8016 en Ubuntu Linux
-│   ├── prepare_winrt_sdcard_ubuntu.sh   # Prepara microSD GPT + WIM ARM32 + HAL + EFI desde Ubuntu
+│   ├── prepare_winrt_sdcard_ubuntu.sh   # Alternativa opcional: prepara microSD GPT + WIM ARM32 + HAL + EFI
 │   ├── extract_hal_drivers.ps1          # Equivalente PowerShell para Windows
 │   ├── prepare_winrt_sdcard.ps1         # Equivalente PowerShell para Windows (incluye bcdboot/bcdedit)
 │   └── inf-templates/                   # Plantillas INF Fase 4 (WCOM5000 S-Pen, ZNTX0532 Touch, PNP0C40 Botones)

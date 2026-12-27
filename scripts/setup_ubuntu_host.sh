@@ -32,6 +32,11 @@ ${SUDO} apt-get install -y \
   git \
   curl
 
+# img2simg acelera la conversión sparse para eMMC (si no está disponible, se usa tools/raw2simg.py)
+if [[ "$(LC_ALL=C apt-cache policy android-sdk-libsparse-utils 2>/dev/null | awk '/Candidate:/{print $2}')" != "(none)" ]]; then
+  ${SUDO} apt-get install -y android-sdk-libsparse-utils || true
+fi
+
 if [[ "${WITH_BUILD_DEPS}" -eq 1 ]]; then
   echo "==> [1b/3] Instalando toolchain ARM32 para recompilar lk2nd y EDK2 desde fuente..."
   BUILD_PKGS=(

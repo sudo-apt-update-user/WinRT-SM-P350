@@ -211,6 +211,7 @@ def detect_tools() -> dict[str, Any]:
         "mkfs.vfat",
         "mkfs.ntfs",
         "wimapply",
+        "img2simg",
         "xz",
         "dd",
         "pkexec",
@@ -223,6 +224,30 @@ def detect_tools() -> dict[str, Any]:
         "all_flash_ready": all(found[k] for k in ("heimdall", "fastboot", "xz", "dd")),
         "all_winrt_ready": all(found[k] for k in ("sgdisk", "mkfs.vfat", "mkfs.ntfs", "wimapply")),
     }
+
+
+def list_backups() -> list[dict[str, Any]]:
+    """Lista respaldos locales de la eMMC creados con backup_emmc_ubuntu.sh."""
+    broot = ROOT_DIR / "backups"
+    if not broot.is_dir():
+        return []
+    out = []
+    for d in sorted(broot.iterdir(), reverse=True):
+        if not d.is_dir():
+            continue
+        imgs = sorted(p.name for p in d.glob("*.img"))
+        if not imgs:
+            continue
+        out.append(
+            {
+                "name": d.name,
+                "path": str(d.relative_to(ROOT_DIR)),
+                "files": imgs,
+                "has_boot": (d / "boot.img").is_file(),
+                "has_efs": (d / "efs.img").is_file(),
+            }
+        )
+    return out[:12]
 
 
 def list_artifacts_status() -> dict[str, Any]:
@@ -471,6 +496,170 @@ def build_action_command(action: str, params: dict[str, Any], dry_run: bool) -> 
             raise FileNotFoundError(f"No se encontró el archivo WIM: {wim}")
         return priv + cmd, f"Desplegando Windows 8.1 RT en {dev}"
 
+    if action == "emmc_partitions":
+        if dry_run:
+            return (
+                [
+                    "echo",
+                    "[SIMULACIÓN] fastboot getvar all -> cache (~200-300 MiB), system (~2.5 GiB), userdata (~11.5 GiB), boot, recovery, efs",
+                ],
+                "Inspeccionar particiones eMMC vía lk2nd (simulado)",
+            )
+        cmd = [
+            "bash",
+            "-c",
+            "fastboot devices && echo '--- Particiones eMMC (lk2nd) ---' && "
+            "fastboot getvar all 2>&1 | grep -E 'partition-size:|partition-type:|max-download-size|product:|lk2nd'",
+        ]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
+        return cmd, "Inspeccionando particiones eMMC en SM-P350 (lk2nd)"
+
+    if action == "backup_emmc":
+        script = ROOT_DIR / "winrt-toolkit" / "backup_emmc_ubuntu.sh"
+        cmd = ["bash", str(script)]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
+        if dry_run:
+            return (
+                [
+                    "echo",
+                    "[SIMULACIÓN] bash winrt-toolkit/backup_emmc_ubuntu.sh\n"
+                    "  -> Respaldaría boot.img, efs.img, param.img, persist.img y fastboot-partitions.txt en backups/ (SIN TWRP).",
+                ],
+                "Respaldo eMMC vía lk2nd (simulado)",
+            )
+        return cmd, "Respaldando boot/efs/param/persist desde eMMC (sin TWRP)"
+
+    if action == "install_winrt_emmc":
+        src = str(params.get("source_path", "")).strip()
+        wim_index = str(params.get("wim_index", "1")).strip()
+        hal_dir = str(params.get("hal_dir", "")).strip()
+        smp = bool(params.get("smp", False))
+        build_only = bool(params.get("build_only", False))
+        boot_test = bool(params.get("boot_test", False))
+        esp_part = str(params.get("esp_part", "cache")).strip()
+        win_part = str(params.get("win_part", "userdata")).strip()
+        confirm = str(params.get("confirm", "")).strip()
+        disk_guid = str(params.get("disk_guid", "")).strip()
+        esp_part_guid = str(params.get("esp_part_guid", "")).strip()
+        win_part_guid = str(params.get("win_part_guid", "")).strip()
+
+        if esp_part not in ("cache", "system"):
+            raise ValueError("Partición ESP inválida (solo cache o system).")
+        if win_part not in ("userdata", "system") or win_part == esp_part:
+            raise ValueError("Partición Windows inválida (solo userdata o system, distinta a ESP).")
+        if not src:
+            raise ValueError("Debes seleccionar tu imagen Windows 8.1 RT ARM32 (.iso, .wim o .esd).")
+        if not wim_index.isdigit() or int(wim_index) < 1:
+            raise ValueError("El índice WIM debe ser un número >= 1.")
+        if not build_only and not dry_run and confirm != "EMMC":
+            raise ValueError("Confirmación incorrecta: escribe exactamente 'EMMC' para autorizar escritura en eMMC.")
+
+        diag = resolve_artifact("SM_P350Diag.efi")
+        script = ROOT_DIR / "winrt-toolkit" / "install_winrt_emmc_ubuntu.sh"
+        cmd = [
+            "bash",
+            str(script),
+            "--source",
+            src,
+            "--wim-index",
+            wim_index,
+            "--esp-part",
+            esp_part,
+            "--win-part",
+            win_part,
+            "--yes",
+        ]
+        if hal_dir:
+            cmd += ["--hal-dir", hal_dir]
+        if diag:
+            cmd += ["--diag-efi", str(diag)]
+        if smp:
+            cmd.append("--smp")
+        if build_only:
+            cmd.append("--build-only")
+        if boot_test and not build_only:
+            cmd.append("--boot-test")
+        if disk_guid and win_part_guid:
+            cmd += ["--disk-guid", disk_guid, "--win-part-guid", win_part_guid]
+            if esp_part_guid:
+                cmd += ["--esp-part-guid", esp_part_guid]
+
+        if dry_run:
+            return (
+                [
+                    "echo",
+                    f"[SIMULACIÓN] sudo {' '.join(cmd)}\n"
+                    f"  -> Construiría ESP FAT32 + BCD nativo ({esp_part}) y NTFS sparse WinRT ({win_part}) "
+                    + ("sin flashear USB (--build-only)." if build_only else "y flashearía directo a la eMMC vía lk2nd (sin tocar sbl1/aboot/tz/efs/recovery)."),
+                ],
+                "Instalar Windows 8.1 RT directo en eMMC (simulado)",
+            )
+        if not Path(src).is_file():
+            raise FileNotFoundError(f"No se encontró la imagen fuente: {src}")
+        full_cmd = priv + cmd
+        if shutil.which("stdbuf") and not priv:
+            full_cmd = ["stdbuf", "-oL", "-eL"] + full_cmd
+        return full_cmd, (
+            f"Construyendo imágenes eMMC ({esp_part}/{win_part})"
+            if build_only
+            else f"Instalando Windows 8.1 RT en eMMC ({esp_part} + {win_part})"
+        )
+
+    if action == "flash_uefi_boot":
+        variant = str(params.get("variant", "up-release"))
+        confirm = str(params.get("confirm", "")).strip()
+        allowed = {
+            "up-release": "uefi-sm-p350-up-release.img",
+            "up-debug": "uefi-sm-p350-up-debug.img",
+            "smp-release": "uefi-sm-p350-smp-release.img",
+            "smp-debug": "uefi-sm-p350-smp-debug.img",
+        }
+        if variant not in allowed:
+            raise ValueError("Variante UEFI desconocida.")
+        if not dry_run and confirm != "BOOT":
+            raise ValueError("Confirmación incorrecta: escribe exactamente 'BOOT' para flashear UEFI en la partición BOOT.")
+        img = resolve_artifact(allowed[variant])
+        if not img:
+            raise FileNotFoundError(f"No se encontró {allowed[variant]}.")
+        cmd = ["fastboot", "flash", "boot", str(img)]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
+        if dry_run:
+            return (
+                [
+                    "echo",
+                    f"[SIMULACIÓN] fastboot flash boot {img.name}\n"
+                    f"  -> Haría permanente UEFI ({variant}) en BOOT; lk2nd sigue intacto en RECOVERY.",
+                ],
+                f"Flashear UEFI ({variant}) permanente en BOOT (simulado)",
+            )
+        return cmd, f"Flasheando UEFI permanente ({variant}) en partición BOOT"
+
+    if action == "restore_boot_backup":
+        backup_name = str(params.get("backup_name", "")).strip()
+        confirm = str(params.get("confirm", "")).strip()
+        if not backup_name or "/" in backup_name or ".." in backup_name:
+            raise ValueError("Nombre de respaldo inválido.")
+        if not dry_run and confirm != "RESTORE":
+            raise ValueError("Confirmación incorrecta: escribe exactamente 'RESTORE' para restaurar Android boot.img.")
+        bfile = (ROOT_DIR / "backups" / backup_name / "boot.img").resolve()
+        broot = (ROOT_DIR / "backups").resolve()
+        if not str(bfile).startswith(str(broot) + os.sep):
+            raise ValueError("Ruta de respaldo fuera de backups/.")
+        if dry_run:
+            return (
+                ["echo", f"[SIMULACIÓN] fastboot flash boot backups/{backup_name}/boot.img -> Restauraría Android stock en BOOT."],
+                "Restaurar boot.img de Android (simulado)",
+            )
+        if not bfile.is_file():
+            raise FileNotFoundError(f"No existe backups/{backup_name}/boot.img.")
+        cmd = ["fastboot", "flash", "boot", str(bfile)]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
+        return cmd, f"Restaurando Android boot.img desde {backup_name}"
+
     raise ValueError(f"Acción no soportada: {action}")
 
 
@@ -648,6 +837,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                     "usb": detect_usb_tablet_state(),
                     "tools": detect_tools(),
                     "artifacts": list_artifacts_status(),
+                    "backups": list_backups(),
                     "repo_root": str(ROOT_DIR),
                     "home_dir": str(Path.home()),
                 }

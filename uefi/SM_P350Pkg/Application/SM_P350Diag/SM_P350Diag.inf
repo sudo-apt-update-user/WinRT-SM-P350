@@ -25,7 +25,9 @@
   UefiLib
 
 [Protocols]
+  gEfiBlockIoProtocolGuid
   gEfiGraphicsOutputProtocolGuid
+  gEfiLoadedImageProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
 
 [Guids]

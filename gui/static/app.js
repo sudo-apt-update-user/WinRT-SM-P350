@@ -15,7 +15,7 @@
   const STEP_META = [
     {
       caption: "Paso 0 · Anfitrión Ubuntu y SHA-256",
-      combo: "Instala heimdall/fastboot/wimtools y verifica la integridad SHA-256 de prebuilt/.",
+      combo: "Instala heimdall/fastboot/wimtools/img2simg y verifica SHA-256 de prebuilt/.",
       highlights: [],
     },
     {
@@ -24,24 +24,24 @@
       highlights: ["hw-btn-power", "hw-btn-voldown", "hw-btn-home"],
     },
     {
-      caption: "Paso 2 · Tarjeta microSD ESP (64 MB)",
-      combo: "Graba sm-p350-esp-test.img en tu microSD y luego insértala en la ranura lateral.",
-      highlights: ["hw-slot-sd"],
-    },
-    {
-      caption: "Paso 3 · lk2nd Fastboot → UEFI RAM",
-      combo: "Combo físico resaltado: enciende con Power + Vol+ + Home para entrar a lk2nd.",
+      caption: "Paso 2 · Respaldo eMMC sin TWRP",
+      combo: "Combo físico: enciende con Power + Vol+ + Home para entrar a lk2nd y respaldar boot/efs.",
       highlights: ["hw-btn-power", "hw-btn-volup", "hw-btn-home"],
     },
     {
-      caption: "Paso 4 · Windows 8.1 RT microSD",
-      combo: "Despliega tu install.wim ARM32 + HalExtQCTimer/QCWdogTimer en una microSD ≥ 16 GB.",
-      highlights: ["hw-slot-sd"],
+      caption: "Paso 3 · UEFI RAM + Diagnóstico eMMC",
+      combo: "En lk2nd (Power + Vol+ + Home), arranca UEFI en RAM y audita eMMC/GPT sin tocar disco.",
+      highlights: ["hw-btn-power", "hw-btn-volup", "hw-btn-home"],
     },
     {
-      caption: "Paso 5 · Fase 4 (S-Pen/Touch) y Rollback",
-      combo: "S-Pen Wacom (I2C3 0x56) y Zinitix (I2C5 0x20) listos en DSDT + plantillas INF.",
-      highlights: [],
+      caption: "Paso 4 · Windows 8.1 RT en eMMC",
+      combo: "Despliega Windows 8.1 RT + HAL Qualcomm + BCD nativo directo a cache + userdata vía lk2nd.",
+      highlights: ["hw-btn-power", "hw-btn-volup", "hw-btn-home"],
+    },
+    {
+      caption: "Paso 5 · Permanente BOOT y Rollback",
+      combo: "Flashea UEFI en BOOT para arranque directo (lk2nd queda siempre en RECOVERY).",
+      highlights: ["hw-btn-power", "hw-btn-volup", "hw-btn-home"],
     },
   ];
 
@@ -100,7 +100,46 @@
     return parsed;
   }
 
-  // Polling de estado USB y herramientas
+  function renderBackups(backups) {
+    const list = $("#backup-list-2");
+    const sel = $("#sel-restore-backup");
+    const btnRestore = $("#btn-restore-boot");
+    if (!backups || !backups.length) {
+      if (list) {
+        list.innerHTML = `<div class="backup-row"><span>Aún no hay respaldos guardados en backups/.</span></div>`;
+      }
+      if (sel) {
+        sel.innerHTML = `<option value="">Sin respaldos con boot.img todavía</option>`;
+      }
+      if (btnRestore) btnRestore.disabled = !isDryRun();
+      return;
+    }
+
+    if (list) {
+      list.innerHTML = backups
+        .map(
+          (b) =>
+            `<div class="backup-row"><strong>${b.name}</strong><span>${b.files.join(", ")}</span></div>`
+        )
+        .join("");
+    }
+    if (sel) {
+      const prev = sel.value;
+      const withBoot = backups.filter((b) => b.has_boot);
+      if (!withBoot.length) {
+        sel.innerHTML = `<option value="">Ningún respaldo contiene boot.img</option>`;
+        if (btnRestore) btnRestore.disabled = !isDryRun();
+      } else {
+        sel.innerHTML = withBoot
+          .map((b) => `<option value="${b.name}">${b.name} (${b.files.length} imgs)</option>`)
+          .join("");
+        if (prev && withBoot.some((b) => b.name === prev)) sel.value = prev;
+        if (btnRestore) btnRestore.disabled = false;
+      }
+    }
+  }
+
+  // Polling de estado USB, herramientas y respaldos
   async function refreshStatus() {
     try {
       const data = await fetchJson("/api/status");
@@ -127,7 +166,7 @@
       // Tools badges
       const box = $("#tools-badges");
       const bins = data.tools.bins || {};
-      const keys = ["heimdall", "fastboot", "sgdisk", "mkfs.vfat", "mkfs.ntfs", "wimapply", "xz"];
+      const keys = ["heimdall", "fastboot", "sgdisk", "mkfs.vfat", "mkfs.ntfs", "wimapply", "img2simg"];
       box.innerHTML =
         keys
           .map((k) => `<span class="tool-badge ${bins[k] ? "ok" : "miss"}">${bins[k] ? "✓" : "✗"} ${k}</span>`)
@@ -139,6 +178,7 @@
       if (data.artifacts && data.artifacts.dir) {
         $("#artifact-dir-label").textContent = data.artifacts.dir;
       }
+      renderBackups(data.backups || []);
     } catch {
       // Silenciar fallo transitorio si el servidor se está cerrando
     }
@@ -157,6 +197,7 @@
 
   function renderDiskList(containerSel, stepNum) {
     const container = $(containerSel);
+    if (!container) return;
     const currentSel = stepNum === 2 ? selectedDiskStep2 : selectedDiskStep4;
     if (!lastDisks.length) {
       container.innerHTML = `
@@ -212,8 +253,8 @@
   }
 
   function updateDiskActionButtons() {
-    $("#btn-write-esp").disabled = !selectedDiskStep2;
-    $("#btn-prepare-winrt").disabled = !selectedDiskStep4;
+    if ($("#btn-write-esp")) $("#btn-write-esp").disabled = !selectedDiskStep2;
+    if ($("#btn-prepare-winrt")) $("#btn-prepare-winrt").disabled = !selectedDiskStep4;
   }
 
   // Ejecución con streaming SSE
@@ -268,18 +309,29 @@
     }
   }
 
-  // Modal de confirmación destructiva
-  function openConfirmModal(disk, title, desc, onConfirm) {
+  // Modal de confirmación destructiva genérico (microSD, eMMC, BOOT, RESTORE)
+  function openConfirmTokenModal(targetBoxText, expectedToken, title, desc, onConfirm) {
     $("#confirm-title").textContent = title;
     $("#confirm-desc").textContent = desc;
-    $("#confirm-target-box").textContent = `${disk.path} — ${disk.model} (${disk.size_human})`;
-    $("#confirm-expected").textContent = disk.name;
+    $("#confirm-target-box").textContent = targetBoxText;
+    $("#confirm-expected").textContent = expectedToken;
     const inp = $("#confirm-input");
     inp.value = "";
+    inp.placeholder = `Escribe ${expectedToken}...`;
     $("#confirm-ok").disabled = true;
-    pendingConfirmCallback = () => onConfirm(disk.name);
+    pendingConfirmCallback = () => onConfirm(expectedToken);
     $("#confirm-modal").classList.remove("hidden");
     inp.focus();
+  }
+
+  function openConfirmModal(disk, title, desc, onConfirm) {
+    openConfirmTokenModal(
+      `${disk.path} — ${disk.model} (${disk.size_human})`,
+      disk.name,
+      title,
+      desc,
+      onConfirm
+    );
   }
 
   $("#confirm-input").addEventListener("input", () => {
@@ -342,7 +394,7 @@
       browseTargetInput = btn.dataset.browseTarget;
       browseMode = btn.dataset.browseMode || "any";
       $("#browse-title").textContent =
-        browseMode === "dir" ? "Seleccionar carpeta en Ubuntu" : "Seleccionar archivo WIM / ESD";
+        browseMode === "dir" ? "Seleccionar carpeta en Ubuntu" : "Seleccionar imagen ISO / WIM / ESD";
       $("#browse-select-dir").classList.toggle("hidden", browseMode !== "dir");
       $("#browse-modal").classList.remove("hidden");
       const curVal = $(`#${browseTargetInput}`).value.trim();
@@ -359,6 +411,17 @@
 
   $("#browse-close").onclick = () => $("#browse-modal").classList.add("hidden");
 
+  // Tabs eMMC vs microSD en Paso 4
+  $$("[data-deploy-tab]").forEach((btn) => {
+    btn.onclick = () => {
+      const target = btn.dataset.deployTab;
+      $$("[data-deploy-tab]").forEach((b) => b.classList.toggle("active", b === btn));
+      $("#tab-emmc").classList.toggle("active", target === "emmc");
+      $("#tab-sd").classList.toggle("active", target === "sd");
+      if (target === "sd") refreshDisks();
+    };
+  });
+
   // Eventos de navegación y tarjetas
   $$(".step-item").forEach((b) => (b.onclick = () => setStep(Number(b.dataset.step))));
   $("#btn-prev").onclick = () => setStep(currentStep - 1);
@@ -373,6 +436,7 @@
         ? "[INFO] Modo Simulación (Dry-Run) ACTIVADO — ningún comando modificará la SM-P350 ni discos reales."
         : "[INFO] Modo Real ACTIVADO — las acciones ejecutarán comandos reales sobre tu hardware."
     );
+    refreshStatus();
     refreshDisks();
   };
 
@@ -418,6 +482,9 @@
     runAction("flash_lk2nd", { partition: part });
   };
 
+  $("#btn-emmc-partitions").onclick = () => runAction("emmc_partitions");
+  $("#btn-backup-emmc").onclick = () => runAction("backup_emmc");
+
   $("#btn-reload-disks-2").onclick = refreshDisks;
   $("#btn-reload-disks-4").onclick = refreshDisks;
 
@@ -443,6 +510,42 @@
     runAction("extract_hal", { mainos_dir: mainos });
   };
 
+  $("#btn-install-emmc").onclick = () => {
+    const src = $("#inp-emmc-src").value.trim();
+    if (!src) {
+      appendLog("[WARN] Indica primero tu imagen Windows 8.1 RT ARM32 (.iso, .wim o .esd).");
+      return;
+    }
+    const espPart = $("#sel-emmc-esp").value;
+    const winPart = $("#sel-emmc-win").value;
+    const smp = $("#sel-emmc-profile").value === "smp";
+    const buildOnly = $("#chk-emmc-build-only").checked;
+    const bootTest = $("#chk-emmc-boot-test").checked;
+    const payload = {
+      source_path: src,
+      wim_index: $("#inp-emmc-idx").value || "1",
+      hal_dir: $("#inp-emmc-hal").value.trim(),
+      smp,
+      build_only: buildOnly,
+      boot_test: bootTest,
+      esp_part: espPart,
+      win_part: winPart,
+    };
+
+    if (buildOnly || isDryRun()) {
+      runAction("install_winrt_emmc", { ...payload, confirm: "EMMC" });
+      return;
+    }
+
+    openConfirmTokenModal(
+      `eMMC interna SM-P350 → ${espPart} (ESP FAT32 + BCD) + ${winPart} (NTFS Windows 8.1 RT)`,
+      "EMMC",
+      "Instalar Windows 8.1 RT directo en la eMMC interna",
+      `Se sobrescribirán las particiones '${espPart}' y '${winPart}' de tu SM-P350 vía lk2nd. sbl1/aboot/tz/efs/recovery/boot permanecen intactos.`,
+      (confirm) => runAction("install_winrt_emmc", { ...payload, confirm })
+    );
+  };
+
   $("#btn-prepare-winrt").onclick = () => {
     if (!selectedDiskStep4) return;
     const wim = $("#inp-wim").value.trim();
@@ -462,6 +565,45 @@
           wim_index: $("#inp-wim-index").value || "1",
           hal_dir: $("#inp-hal-dir").value.trim(),
         })
+    );
+  };
+
+  $("#btn-test-ram-perm").onclick = () => {
+    const variant = $("#sel-perm-variant").value;
+    runAction("fastboot_boot_uefi", { variant });
+  };
+
+  $("#btn-flash-uefi-boot").onclick = () => {
+    const variant = $("#sel-perm-variant").value;
+    if (isDryRun()) {
+      runAction("flash_uefi_boot", { variant, confirm: "BOOT" });
+      return;
+    }
+    openConfirmTokenModal(
+      `Partición BOOT de SM-P350 ← uefi-sm-p350-${variant}.img (RECOVERY/lk2nd queda intacto)`,
+      "BOOT",
+      "Hacer permanente el arranque UEFI en BOOT",
+      "Al encender normalmente la tablet arrancará UEFI → Windows 8.1 RT en eMMC. Siempre podrás entrar a lk2nd con Power + Vol+ + Home y restaurar boot.img.",
+      (confirm) => runAction("flash_uefi_boot", { variant, confirm })
+    );
+  };
+
+  $("#btn-restore-boot").onclick = () => {
+    const backupName = $("#sel-restore-backup").value || (isDryRun() ? "sm-p350-simulado" : "");
+    if (!backupName) {
+      appendLog("[WARN] No hay ningún respaldo con boot.img en backups/.");
+      return;
+    }
+    if (isDryRun()) {
+      runAction("restore_boot_backup", { backup_name: backupName, confirm: "RESTORE" });
+      return;
+    }
+    openConfirmTokenModal(
+      `Partición BOOT ← backups/${backupName}/boot.img`,
+      "RESTORE",
+      "Restaurar Android boot.img original",
+      "Se flasheará tu boot.img respaldado de vuelta a BOOT vía lk2nd para volver a arrancar Android.",
+      (confirm) => runAction("restore_boot_backup", { backup_name: backupName, confirm })
     );
   };
 

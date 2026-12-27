@@ -29,6 +29,7 @@
 #include <Protocol/EsrtManagement.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
+#include <Protocol/SimpleFileSystem.h>
 #include <Guid/EventGroup.h>
 #include <Guid/TtyTerm.h>
 #include <Configuration/BootDevices.h>
@@ -36,15 +37,6 @@
 #include "PlatformBm.h"
 
 #define DP_NODE_LEN(Type) { (UINT8)sizeof (Type), (UINT8)(sizeof (Type) >> 8) }
-
-#pragma pack (1)
-typedef struct {
-  VENDOR_DEVICE_PATH         SerialDxe;
-  UART_DEVICE_PATH           Uart;
-  VENDOR_DEFINED_DEVICE_PATH TermType;
-  EFI_DEVICE_PATH_PROTOCOL   End;
-} PLATFORM_SERIAL_CONSOLE;
-#pragma pack ()
 
 typedef struct {
   VENDOR_DEVICE_PATH            Custom;
@@ -81,54 +73,6 @@ STATIC PLATFORM_USB_DEV mUsbHubPort = {
   {
     { MESSAGING_DEVICE_PATH, MSG_USB_DP, DP_NODE_LEN (USB_DEVICE_PATH) },
     1, 0
-  },
-
-  //
-  // EFI_DEVICE_PATH_PROTOCOL End
-  //
-  {
-    END_DEVICE_PATH_TYPE, END_ENTIRE_DEVICE_PATH_SUBTYPE,
-    DP_NODE_LEN (EFI_DEVICE_PATH_PROTOCOL)
-  }
-};
-
-#define SERIAL_DXE_FILE_GUID { \
-          0xD3987D4B, 0x971A, 0x435F, \
-          { 0x8C, 0xAF, 0x49, 0x67, 0xEB, 0x62, 0x72, 0x41 } \
-          }
-
-STATIC PLATFORM_SERIAL_CONSOLE mSerialConsole = {
-  //
-  // VENDOR_DEVICE_PATH SerialDxe
-  //
-  {
-    { HARDWARE_DEVICE_PATH, HW_VENDOR_DP, DP_NODE_LEN (VENDOR_DEVICE_PATH) },
-    SERIAL_DXE_FILE_GUID
-  },
-
-  //
-  // UART_DEVICE_PATH Uart
-  //
-  {
-    { MESSAGING_DEVICE_PATH, MSG_UART_DP, DP_NODE_LEN (UART_DEVICE_PATH) },
-    0,                                      // Reserved
-    FixedPcdGet64 (PcdUartDefaultBaudRate), // BaudRate
-    FixedPcdGet8 (PcdUartDefaultDataBits),  // DataBits
-    FixedPcdGet8 (PcdUartDefaultParity),    // Parity
-    FixedPcdGet8 (PcdUartDefaultStopBits)   // StopBits
-  },
-
-  //
-  // VENDOR_DEFINED_DEVICE_PATH TermType
-  //
-  {
-    {
-      MESSAGING_DEVICE_PATH, MSG_VENDOR_DP,
-      DP_NODE_LEN (VENDOR_DEFINED_DEVICE_PATH)
-    }
-    //
-    // Guid to be filled in dynamically
-    //
   },
 
   //
@@ -426,18 +370,176 @@ PlatformRegisterFvBootOption (
 }
 
 
+STATIC CONST EFI_GUID mSmP350DiagFileGuid = {
+  0x8c9b4d30, 0xa1f2, 0x4b5e, { 0x91, 0xc7, 0x00, 0x35, 0x0d, 0x1a, 0x60, 0x01 }
+};
+
+STATIC
+INTN
+PlatformRegisterFvBootOptionWithData (
+  CONST EFI_GUID                   *FileGuid,
+  CHAR16                           *Description,
+  UINT32                           Attributes,
+  UINT8                            *OptionalData,
+  UINT32                           OptionalDataSize
+  )
+{
+  EFI_STATUS                        Status;
+  MEDIA_FW_VOL_FILEPATH_DEVICE_PATH FileNode;
+  EFI_LOADED_IMAGE_PROTOCOL         *LoadedImage;
+  EFI_DEVICE_PATH_PROTOCOL          *DevicePath;
+  EFI_BOOT_MANAGER_LOAD_OPTION      NewOption;
+  EFI_BOOT_MANAGER_LOAD_OPTION      *BootOptions;
+  UINTN                             BootOptionCount;
+  INTN                              OptionIndex;
+
+  Status = gBS->HandleProtocol (
+                  gImageHandle,
+                  &gEfiLoadedImageProtocolGuid,
+                  (VOID **) &LoadedImage
+                  );
+  ASSERT_EFI_ERROR (Status);
+
+  EfiInitializeFwVolDevicepathNode (&FileNode, FileGuid);
+  DevicePath = DevicePathFromHandle (LoadedImage->DeviceHandle);
+  ASSERT (DevicePath != NULL);
+  DevicePath = AppendDevicePathNode (
+                 DevicePath,
+                 (EFI_DEVICE_PATH_PROTOCOL *) &FileNode
+                 );
+  ASSERT (DevicePath != NULL);
+
+  Status = EfiBootManagerInitializeLoadOption (
+             &NewOption,
+             LoadOptionNumberUnassigned,
+             LoadOptionTypeBoot,
+             Attributes,
+             Description,
+             DevicePath,
+             OptionalData,
+             OptionalDataSize
+             );
+  ASSERT_EFI_ERROR (Status);
+
+  BootOptions = EfiBootManagerGetLoadOptions (
+                  &BootOptionCount, LoadOptionTypeBoot
+                  );
+
+  OptionIndex = EfiBootManagerFindLoadOption (
+                  &NewOption, BootOptions, BootOptionCount
+                  );
+
+  if (OptionIndex == -1) {
+    Status = EfiBootManagerAddLoadOptionVariable (&NewOption, MAX_UINTN);
+    ASSERT_EFI_ERROR (Status);
+    OptionIndex = BootOptionCount;
+  }
+
+  EfiBootManagerFreeLoadOption (&NewOption);
+  EfiBootManagerFreeLoadOptions (BootOptions, BootOptionCount);
+  FreePool (DevicePath);
+
+  return OptionIndex;
+}
+
+STATIC
+VOID
+PlatformRegisterWindowsEspBootOption (
+  VOID
+  )
+{
+  EFI_STATUS  Status;
+  EFI_HANDLE  *Handles = NULL;
+  UINTN       HandleCount = 0;
+  UINTN       Idx;
+  CONST CHAR16 *WinPaths[] = {
+    L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+    L"\\EFI\\Boot\\bootarm.efi",
+  };
+
+  Status = gBS->LocateHandleBuffer (
+                  ByProtocol,
+                  &gEfiSimpleFileSystemProtocolGuid,
+                  NULL,
+                  &HandleCount,
+                  &Handles
+                );
+  if (EFI_ERROR (Status) || HandleCount == 0) {
+    return;
+  }
+
+  for (Idx = 0; Idx < HandleCount; Idx++) {
+    EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs = NULL;
+    EFI_FILE_PROTOCOL               *Root = NULL;
+    UINTN                           p;
+
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Idx], &gEfiSimpleFileSystemProtocolGuid, (VOID **)&Fs)) || Fs == NULL) {
+      continue;
+    }
+    if (EFI_ERROR (Fs->OpenVolume (Fs, &Root)) || Root == NULL) {
+      continue;
+    }
+
+    for (p = 0; p < ARRAY_SIZE (WinPaths); p++) {
+      EFI_FILE_PROTOCOL *File = NULL;
+      if (!EFI_ERROR (Root->Open (Root, &File, (CHAR16 *)WinPaths[p], EFI_FILE_MODE_READ, 0))) {
+        EFI_DEVICE_PATH_PROTOCOL     *FileDp;
+        EFI_BOOT_MANAGER_LOAD_OPTION WinOpt;
+        EFI_BOOT_MANAGER_LOAD_OPTION *Existing;
+        UINTN                        ExistingCount;
+
+        File->Close (File);
+        FileDp = FileDevicePath (Handles[Idx], WinPaths[p]);
+        if (FileDp != NULL) {
+          Status = EfiBootManagerInitializeLoadOption (
+                     &WinOpt,
+                     LoadOptionNumberUnassigned,
+                     LoadOptionTypeBoot,
+                     LOAD_OPTION_ACTIVE,
+                     (p == 0) ? L"Windows 8.1 RT (SM-P350)" : L"UEFI ARM32 Bootloader (bootarm.efi)",
+                     FileDp,
+                     NULL,
+                     0
+                   );
+          if (!EFI_ERROR (Status)) {
+            Existing = EfiBootManagerGetLoadOptions (&ExistingCount, LoadOptionTypeBoot);
+            if (EfiBootManagerFindLoadOption (&WinOpt, Existing, ExistingCount) == -1) {
+              /* Insert at position 0 so Windows boots directly from BDS (never via Shell) */
+              EfiBootManagerAddLoadOptionVariable (&WinOpt, 0);
+            }
+            EfiBootManagerFreeLoadOptions (Existing, ExistingCount);
+            EfiBootManagerFreeLoadOption (&WinOpt);
+          }
+          FreePool (FileDp);
+        }
+        break;
+      }
+    }
+    Root->Close (Root);
+  }
+  FreePool (Handles);
+}
+
 STATIC
 VOID
 PlatformRegisterOptionsAndKeys (
   VOID
   )
 {
-  INTN ShellOption;
+  STATIC CHAR16 PauseArg[] = L"--pause";
 
-  ShellOption = PlatformRegisterFvBootOption(
-      &gUefiShellFileGuid, 
-      L"UEFI Shell",
-      LOAD_OPTION_ACTIVE
+  PlatformRegisterFvBootOptionWithData (
+    &mSmP350DiagFileGuid,
+    L"SM-P350 Hardware & eMMC Diag",
+    LOAD_OPTION_ACTIVE,
+    (UINT8 *)PauseArg,
+    sizeof (PauseArg)
+  );
+
+  PlatformRegisterFvBootOption(
+    &gUefiShellFileGuid,
+    L"UEFI Shell",
+    LOAD_OPTION_ACTIVE
   );
 }
 
@@ -452,7 +554,7 @@ PlatformRegisterSetupKey(
   EFI_BOOT_MANAGER_LOAD_OPTION BootOption;
 
   //
-  // Map Power to Boot Manager Menu
+  // Map Home (Enter) to Boot Manager Menu during BDS timeout
   //
   PowerBtn.ScanCode    = SCAN_NULL;
   PowerBtn.UnicodeChar = CHAR_CARRIAGE_RETURN;
@@ -472,17 +574,6 @@ PlatformRegisterSetupKey(
 //
 // BDS Platform Functions
 //
-/**
-  Do the platform init, can be customized by OEM/IBV
-  Possible things that can be done in PlatformBootManagerBeforeConsole:
-  > Update console variable: 1. include hot-plug devices;
-  >                          2. Clear ConIn and add SOL for AMT
-  > Register new Driver#### or Boot####
-  > Register new Key####: e.g.: F12
-  > Signal ReadyToLock event
-  > Authentication action: 1. connect Auth devices;
-  >                        2. Identify auto logon user.
-**/
 VOID
 EFIAPI
 PlatformBootManagerBeforeConsole (
@@ -506,7 +597,8 @@ PlatformBootManagerBeforeConsole (
 
   //
   // Now add the device path of all handles with GOP on them to ConOut and
-  // ErrOut.
+  // ErrOut. (Do NOT also attach FrameBufferSerialPortLib/SerialDxe to ConOut
+  // because that echoes raw ANSI escape sequences over GraphicsConsoleDxe.)
   //
   FilterAndProcess (&gEfiGraphicsOutputProtocolGuid, NULL, AddOutput);
 
@@ -525,19 +617,6 @@ PlatformBootManagerBeforeConsole (
   PlatformRegisterSetupKey();
 
   //
-  // Add the hardcoded serial console device path to ConIn, ConOut, ErrOut.
-  //
-  ASSERT (FixedPcdGet8 (PcdDefaultTerminalType) == 4);
-  CopyGuid (&mSerialConsole.TermType.Guid, &gEfiTtyTermGuid);
-
-  EfiBootManagerUpdateConsoleVariable (ConIn,
-    (EFI_DEVICE_PATH_PROTOCOL *)&mSerialConsole, NULL);
-  EfiBootManagerUpdateConsoleVariable (ConOut,
-    (EFI_DEVICE_PATH_PROTOCOL *)&mSerialConsole, NULL);
-  EfiBootManagerUpdateConsoleVariable (ErrOut,
-    (EFI_DEVICE_PATH_PROTOCOL *)&mSerialConsole, NULL);
-
-  //
   // Signal EndOfDxe PI Event
   //
   EfiEventGroupSignal (&gEfiEndOfDxeEventGroupGuid);
@@ -548,17 +627,6 @@ PlatformBootManagerBeforeConsole (
   EfiBootManagerDispatchDeferredImages ();
 }
 
-/**
-  Do the platform specific action after the console is ready
-  Possible things that can be done in PlatformBootManagerAfterConsole:
-  > Console post action:
-    > Dynamically switch output mode from 100x31 to 80x25 for certain senarino
-    > Signal console ready platform customized event
-  > Run diagnostics like memory testing
-  > Connect certain devices
-  > Dispatch aditional option roms
-  > Special boot: e.g.: USB boot, enter UI
-**/
 VOID
 EFIAPI
 PlatformBootManagerAfterConsole (
@@ -574,7 +642,7 @@ PlatformBootManagerAfterConsole (
   Status = BootLogoEnableLogo ();
 
   //
-  // Connect the rest of the devices.
+  // Connect the rest of the devices (SdhciMMCHSDxe eMMC/microSD + PartitionDxe + FatDxe).
   //
   EfiBootManagerConnectAll ();
 
@@ -591,14 +659,10 @@ PlatformBootManagerAfterConsole (
   }
 
   EfiBootManagerRefreshAllBootOption (); //Allow to boot to OS if present
-	//	
-  // Register UEFI Shell	
-  //	
-  PlatformRegisterFvBootOption (	
-    &gUefiShellFileGuid, L"UEFI Shell", LOAD_OPTION_ACTIVE	
-    );	
-    
+
+  // Register diagnostic tool + UEFI Shell first, then place any discovered Windows ESP at index 0
   PlatformRegisterOptionsAndKeys ();
+  PlatformRegisterWindowsEspBootOption ();
 }
 
 /**
