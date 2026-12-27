@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WinRT SM-P350 Studio — Instalador Guiado</title>
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg" />
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body data-session-token="__SESSION_TOKEN__">
+  <!-- Barra superior de telemetría -->
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/icon.svg" alt="SM-P350" class="brand-icon" />
+      <div>
+        <h1>WinRT SM-P350 <span class="accent">Studio</span></h1>
+        <p class="subtitle">Instalador Guiado · Galaxy Tab A 8.0 S-Pen (APQ8016 / ARM32)</p>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div id="usb-pill" class="usb-pill mode-disconnected" title="Estado USB en tiempo real">
+        <span class="pulse-dot"></span>
+        <span id="usb-label">Buscando SM-P350 por USB...</span>
+      </div>
+
+      <label class="dryrun-switch" title="Prueba el asistente sin flashear ni borrar nada">
+        <input type="checkbox" id="dry-run-toggle" />
+        <span class="slider"></span>
+        <span class="switch-text">Simulación (Dry-Run)</span>
+      </label>
+
+      <button id="btn-refresh" class="btn-ghost" title="Actualizar estado USB y discos">↻ Actualizar</button>
+      <button id="btn-quit" class="btn-ghost btn-danger-ghost" title="Cerrar WinRT Studio">✕ Salir</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Panel izquierdo: Gemelo interactivo SM-P350 + Paso a paso -->
+    <aside class="hardware-pane">
+      <div class="tablet-stage">
+        <div class="stage-header">
+          <span class="chip">GT5NOTE8WIFI</span>
+          <span id="stage-caption" class="stage-caption">Vista Interactiva SM-P350</span>
+        </div>
+
+        <!-- Ilustración SVG interactiva de la Samsung Galaxy Tab A 8.0 con S Pen -->
+        <svg id="tablet-svg" class="tablet-svg" viewBox="0 0 336 402" xmlns="http://www.w3.org/2000/svg" aria-label="Samsung Galaxy Tab A 8.0 SM-P350">
+          <defs>
+            <linearGradient id="bezelGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#1e293b" />
+              <stop offset="100%" stop-color="#0f172a" />
+            </linearGradient>
+            <linearGradient id="spenGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#e2e8f0" />
+              <stop offset="100%" stop-color="#64748b" />
+            </linearGradient>
+            <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- Botones físicos laterales (borde derecho) -->
+          <!-- Power -->
+          <g id="hw-btn-power" class="hw-control">
+            <rect x="258" y="88" width="8" height="28" rx="3" fill="#475569" />
+            <circle class="btn-ring" cx="262" cy="102" r="14" />
+            <text class="btn-tag" x="282" y="105">PWR</text>
+          </g>
+          <!-- Vol+ -->
+          <g id="hw-btn-volup" class="hw-control">
+            <rect x="258" y="128" width="8" height="26" rx="3" fill="#475569" />
+            <circle class="btn-ring" cx="262" cy="141" r="13" />
+            <text class="btn-tag" x="282" y="144">VOL+</text>
+          </g>
+          <!-- Vol- -->
+          <g id="hw-btn-voldown" class="hw-control">
+            <rect x="258" y="158" width="8" height="26" rx="3" fill="#475569" />
+            <circle class="btn-ring" cx="262" cy="171" r="13" />
+            <text class="btn-tag" x="282" y="174">VOL−</text>
+          </g>
+          <!-- Ranura microSD -->
+          <g id="hw-slot-sd" class="hw-control">
+            <rect x="258" y="220" width="7" height="36" rx="2" fill="#334155" />
+            <circle class="btn-ring" cx="261" cy="238" r="15" />
+            <text class="btn-tag" x="282" y="241">µSD</text>
+          </g>
+
+          <!-- Cuerpo de la SM-P350 -->
+          <rect x="42" y="18" width="218" height="334" rx="20" fill="url(#bezelGrad)" stroke="#334155" stroke-width="2.5" />
+          <!-- Cámara frontal y sensores -->
+          <circle cx="151" cy="34" r="4" fill="#334155" stroke="#475569" stroke-width="1" />
+          <rect x="128" y="32" width="12" height="4" rx="2" fill="#1e293b" />
+
+          <!-- Pantalla 768x1024 (proporción 3:4 exacta) -->
+          <rect x="57" y="48" width="188" height="250" rx="4" fill="#060b14" stroke="#1e293b" stroke-width="1.5" />
+
+          <!-- Vistas dinámicas de pantalla según fase -->
+          <!-- Pantalla 0: Host & Integrity -->
+          <g id="screen-0" class="screen-view active">
+            <rect x="65" y="58" width="172" height="26" rx="3" fill="#0c2238" />
+            <text x="74" y="75" fill="#38bdf8" font-size="10" font-weight="700" font-family="monospace">HOST UBUNTU · SHA-256</text>
+            <rect x="65" y="92" width="82" height="62" rx="3" fill="#0284c7" opacity="0.88" />
+            <text x="73" y="114" fill="#fff" font-size="9" font-weight="700">lk2nd</text>
+            <text x="73" y="128" fill="#e0f2fe" font-size="8">421 KB</text>
+            <text x="73" y="144" fill="#bae6fd" font-size="7.5">gt5note8wifi</text>
+            <rect x="155" y="92" width="82" height="62" rx="3" fill="#0369a1" opacity="0.9" />
+            <text x="163" y="114" fill="#fff" font-size="9" font-weight="700">EDK2 ARM32</text>
+            <text x="163" y="128" fill="#e0f2fe" font-size="8">UP &amp; SMP</text>
+            <text x="163" y="144" fill="#bae6fd" font-size="7.5">ACPI 5.0</text>
+            <rect x="65" y="162" width="172" height="52" rx="3" fill="#0f2940" />
+            <text x="74" y="180" fill="#34d399" font-size="8.5" font-family="monospace">TZ/TIMA 0x85500000</text>
+            <text x="74" y="196" fill="#94a3b8" font-size="8" font-family="monospace">NO-MAP ISOLATION OK</text>
+            <rect x="65" y="222" width="172" height="64" rx="3" fill="#111c2e" />
+            <text x="74" y="242" fill="#e2e8f0" font-size="8.5" font-family="monospace">APQ8016 · 2 GB RAM</text>
+            <text x="74" y="258" fill="#38bdf8" font-size="8" font-family="monospace">MDP5 BGRX32 768x1024</text>
+            <text x="74" y="274" fill="#94a3b8" font-size="7.5" font-family="monospace">Listo para Fase 1 →</text>
+          </g>
+
+          <!-- Pantalla 1: Samsung Download Mode -->
+          <g id="screen-1" class="screen-view">
+            <rect x="58" y="49" width="186" height="248" fill="#073b66" />
+            <text x="68" y="70" fill="#ef4444" font-size="8" font-family="monospace">ODIN MODE</text>
+            <text x="68" y="82" fill="#e2e8f0" font-size="7.5" font-family="monospace">PRODUCT: SM-P350</text>
+            <text x="68" y="94" fill="#93c5fd" font-size="7.5" font-family="monospace">APQ8016 · P350*</text>
+            <circle cx="151" cy="164" r="34" fill="#0ea5e9" opacity="0.25" stroke="#38bdf8" stroke-width="2" />
+            <path d="M151 144 V178 M139 166 L151 180 L163 166" stroke="#fff" stroke-width="3.5" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+            <text x="151" y="224" text-anchor="middle" fill="#fff" font-size="11" font-weight="700">Downloading...</text>
+            <text x="151" y="242" text-anchor="middle" fill="#bae6fd" font-size="8">Heimdall → RECOVERY</text>
+            <text x="151" y="264" text-anchor="middle" fill="#fde047" font-size="7.5">Android boot queda intacto</text>
+          </g>
+
+          <!-- Pantalla 2: microSD ESP Test -->
+          <g id="screen-2" class="screen-view">
+            <rect x="65" y="60" width="172" height="28" rx="3" fill="#0f2940" />
+            <text x="74" y="78" fill="#22d3ee" font-size="9.5" font-weight="700" font-family="monospace">GPT microSD · ESP TEST</text>
+            <rect x="76" y="106" width="150" height="96" rx="8" fill="#1e293b" stroke="#38bdf8" stroke-width="2" />
+            <rect x="88" y="120" width="126" height="24" rx="3" fill="#00b7f1" />
+            <text x="151" y="136" text-anchor="middle" fill="#041524" font-size="9" font-weight="800">SMP350_ESP (FAT32)</text>
+            <text x="90" y="162" fill="#e2e8f0" font-size="8" font-family="monospace">\EFI\Boot\bootarm.efi</text>
+            <text x="90" y="176" fill="#38bdf8" font-size="8" font-family="monospace">\SM_P350Diag.efi</text>
+            <text x="90" y="190" fill="#94a3b8" font-size="8" font-family="monospace">\startup.nsh</text>
+            <text x="151" y="232" text-anchor="middle" fill="#34d399" font-size="9" font-weight="600">Imagen 64 MB verificada</text>
+            <text x="151" y="250" text-anchor="middle" fill="#94a3b8" font-size="8">Inserta la microSD en la ranura</text>
+            <text x="151" y="264" text-anchor="middle" fill="#94a3b8" font-size="8">lateral derecha de la SM-P350</text>
+          </g>
+
+          <!-- Pantalla 3: lk2nd + UEFI SM_P350Diag -->
+          <g id="screen-3" class="screen-view">
+            <rect x="58" y="49" width="186" height="248" fill="#030712" />
+            <text x="66" y="68" fill="#38bdf8" font-size="8.5" font-family="monospace" font-weight="700">SM-P350 UEFI Pre-Flight</text>
+            <line x1="66" y1="74" x2="236" y2="74" stroke="#1e293b" stroke-width="1" />
+            <text x="66" y="92" fill="#e2e8f0" font-size="7.5" font-family="monospace">[1] GOP 768x1024 BGRX32</text>
+            <text x="66" y="106" fill="#34d399" font-size="7.5" font-family="monospace">    MDP5 Base 0x83000000</text>
+            <text x="66" y="126" fill="#e2e8f0" font-size="7.5" font-family="monospace">[2] Memory &amp; TZ Audit</text>
+            <text x="66" y="140" fill="#34d399" font-size="7.5" font-family="monospace">    TZ overlaps: 0 (SAFE)</text>
+            <text x="66" y="160" fill="#e2e8f0" font-size="7.5" font-family="monospace">[3] ACPI 5.0 Tables</text>
+            <text x="66" y="174" fill="#34d399" font-size="7.5" font-family="monospace">    FACP APIC GTDT CSRT OK</text>
+            <text x="66" y="194" fill="#e2e8f0" font-size="7.5" font-family="monospace">[4] TLMM GPIOs (0x1000)</text>
+            <text x="66" y="208" fill="#38bdf8" font-size="7.5" font-family="monospace">    Vol+107 Home109 SD38</text>
+            <text x="66" y="228" fill="#e2e8f0" font-size="7.5" font-family="monospace">[5] FAT32 Scan FS0:</text>
+            <text x="66" y="242" fill="#facc15" font-size="7.5" font-family="monospace">    [FOUND] bootarm.efi</text>
+            <text x="66" y="274" fill="#94a3b8" font-size="7.5" font-family="monospace">Shell&gt; _</text>
+          </g>
+
+          <!-- Pantalla 4: Windows 8.1 RT Metro Tiles -->
+          <g id="screen-4" class="screen-view">
+            <rect x="58" y="49" width="186" height="248" fill="#091f36" />
+            <text x="70" y="74" fill="#fff" font-size="14" font-weight="300">Inicio</text>
+            <text x="176" y="72" fill="#38bdf8" font-size="8" font-weight="700">RT 8.1</text>
+            <!-- Metro Live Tiles -->
+            <rect x="70" y="86" width="76" height="48" fill="#00b7f1" />
+            <text x="76" y="126" fill="#fff" font-size="7.5" font-weight="600">Escritorio</text>
+            <rect x="152" y="86" width="80" height="48" fill="#0284c7" />
+            <text x="158" y="126" fill="#fff" font-size="7.5" font-weight="600">Explorer</text>
+            <rect x="70" y="140" width="50" height="46" fill="#10b981" />
+            <text x="75" y="178" fill="#fff" font-size="7">HAL QC</text>
+            <rect x="126" y="140" width="50" height="46" fill="#8b5cf6" />
+            <text x="131" y="178" fill="#fff" font-size="7">S-Pen</text>
+            <rect x="182" y="140" width="50" height="46" fill="#f59e0b" />
+            <text x="187" y="178" fill="#fff" font-size="7">Touch</text>
+            <rect x="70" y="192" width="162" height="40" fill="#0e7490" />
+            <text x="78" y="210" fill="#e0f2fe" font-size="8" font-weight="700">GPT microSD · WinRT_P350</text>
+            <text x="78" y="224" fill="#bae6fd" font-size="7">256M ESP + NTFS + HalExtQC*.dll</text>
+            <rect x="70" y="242" width="162" height="38" fill="#111827" stroke="#00b7f1" stroke-width="1" />
+            <text x="78" y="259" fill="#38bdf8" font-size="7.5" font-family="monospace">bootmgfw.efi + bootarm.efi</text>
+            <text x="78" y="272" fill="#94a3b8" font-size="7" font-family="monospace">onecpu=on · testsigning=on</text>
+          </g>
+
+          <!-- Pantalla 5: Fase 4 y Rollback -->
+          <g id="screen-5" class="screen-view">
+            <rect x="58" y="49" width="186" height="248" fill="#0b1324" />
+            <text x="68" y="70" fill="#38bdf8" font-size="9" font-weight="700">PERIFÉRICOS · FASE 4</text>
+            <rect x="66" y="82" width="170" height="28" rx="3" fill="#064e3b" />
+            <text x="74" y="100" fill="#6ee7b7" font-size="8">✓ MDP5 768x1024 · SDHC · USB OTG</text>
+            <rect x="66" y="116" width="170" height="28" rx="3" fill="#1e293b" />
+            <text x="74" y="134" fill="#fbbf24" font-size="8">⚙ Wacom S-Pen (I2C3 0x56)</text>
+            <rect x="66" y="150" width="170" height="28" rx="3" fill="#1e293b" />
+            <text x="74" y="168" fill="#fbbf24" font-size="8">⚙ Zinitix Touch (I2C5 0x20)</text>
+            <rect x="66" y="184" width="170" height="28" rx="3" fill="#1e293b" />
+            <text x="74" y="202" fill="#93c5fd" font-size="8">⚙ Botones PNP0C40 · MAX77849</text>
+            <rect x="66" y="226" width="170" height="56" rx="4" fill="#172554" stroke="#3b82f6" />
+            <text x="74" y="246" fill="#fff" font-size="8.5" font-weight="700">Rollback Seguro a Android</text>
+            <text x="74" y="262" fill="#bfdbfe" font-size="7.5">Reinicio normal arranca Android</text>
+            <text x="74" y="274" fill="#bfdbfe" font-size="7.5">si lk2nd está solo en RECOVERY.</text>
+          </g>
+
+          <!-- Botón físico Home -->
+          <g id="hw-btn-home" class="hw-control">
+            <rect x="126" y="314" width="50" height="16" rx="8" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+            <circle class="btn-ring" cx="151" cy="322" r="18" />
+            <text class="btn-tag" x="151" y="366" text-anchor="middle">HOME</text>
+          </g>
+
+          <!-- S-Pen decorativo lateral izquierdo -->
+          <g id="hw-spen" class="spen">
+            <rect x="16" y="74" width="11" height="196" rx="5.5" fill="url(#spenGrad)" stroke="#94a3b8" stroke-width="1" />
+            <polygon points="16,270 27,270 21.5,286" fill="#38bdf8" />
+            <rect x="18.5" y="138" width="6" height="24" rx="2" fill="#0f172a" />
+          </g>
+
+          <!-- Puerto micro-USB inferior -->
+          <g id="hw-usb-port">
+            <rect x="137" y="352" width="28" height="6" rx="2" fill="#475569" />
+            <line id="usb-cable-line" x1="151" y1="372" x2="151" y2="398" stroke="#334155" stroke-width="4" stroke-dasharray="4 3" />
+          </g>
+        </svg>
+
+        <div id="combo-banner" class="combo-banner">
+          Verifica herramientas Ubuntu e integridad SHA-256 antes de conectar la tablet.
+        </div>
+      </div>
+
+      <!-- Navegación vertical de fases -->
+      <nav class="stepper" id="stepper" aria-label="Fases del instalador">
+        <button class="step-item active" data-step="0">
+          <span class="step-num">0</span>
+          <span class="step-meta"><strong>Preparar PC Ubuntu</strong><small>Herramientas, udev y SHA-256</small></span>
+        </button>
+        <button class="step-item" data-step="1">
+          <span class="step-num">1</span>
+          <span class="step-meta"><strong>Flashear lk2nd</strong><small>Download Mode → RECOVERY</small></span>
+        </button>
+        <button class="step-item" data-step="2">
+          <span class="step-num">2</span>
+          <span class="step-meta"><strong>microSD de Diagnóstico</strong><small>Grabar imagen ESP 64 MB</small></span>
+        </button>
+        <button class="step-item" data-step="3">
+          <span class="step-num">3</span>
+          <span class="step-meta"><strong>Arrancar UEFI en RAM</strong><small>fastboot boot + SM_P350Diag</small></span>
+        </button>
+        <button class="step-item" data-step="4">
+          <span class="step-num">4</span>
+          <span class="step-meta"><strong>Desplegar Windows 8.1 RT</strong><small>HAL Qualcomm + WIM en microSD</small></span>
+        </button>
+        <button class="step-item" data-step="5">
+          <span class="step-num">5</span>
+          <span class="step-meta"><strong>Fase 4 y Rollback</strong><small>S-Pen, táctil y vuelta a Android</small></span>
+        </button>
+      </nav>
+    </aside>
+
+    <!-- Panel derecho: Asistente interactivo + consola SSE -->
+    <section class="content-pane">
+      <div class="step-panels">
+        <!-- PASO 0 -->
+        <article class="step-panel active" id="panel-0">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 0 · ANFITRIÓN UBUNTU</span>
+            <h2>Prepara tu PC Ubuntu y verifica los binarios</h2>
+            <p>Comprobamos que tienes <code>heimdall</code>, <code>fastboot</code>, <code>wimapply</code>, reglas <code>udev</code> y que los binarios en <code>prebuilt/</code> están íntegros.</p>
+          </div>
+
+          <div class="metro-grid">
+            <div class="tile tile-cyan">
+              <h3>Herramientas de Flasheo y microSD</h3>
+              <div id="tools-badges" class="badge-list">Cargando herramientas...</div>
+              <label class="checkbox-row">
+                <input type="checkbox" id="chk-build-deps" />
+                <span>Incluir también cross-compiladores ARM32 (solo si vas a recompilar UEFI/lk2nd)</span>
+              </label>
+              <button class="btn-primary" id="btn-setup-host">Instalar herramientas y reglas udev</button>
+            </div>
+
+            <div class="tile tile-slate">
+              <h3>Integridad de binarios (<span id="artifact-dir-label">prebuilt</span>)</h3>
+              <p class="tile-desc">Verifica los hashes SHA-256 de <code>lk2nd</code>, las 4 imágenes UEFI ARM32, <code>SM_P350Diag.efi</code> y la imagen ESP.</p>
+              <div id="sha-results" class="sha-box">Pulsa verificar para auditar SHA-256.</div>
+              <button class="btn-secondary" id="btn-verify-sha">Verificar SHA-256 ahora</button>
+            </div>
+          </div>
+
+          <div class="notice-bar">
+            <strong>Respaldo obligatorio:</strong> Antes de flashear nada, ten a mano tu firmware stock oficial de SM-P350 (Odin) o un respaldo TWRP de <code>boot</code>/<code>recovery</code>/<code>efs</code>. Flashear <code>lk2nd</code> activa el fuse Knox (<code>0x1</code>).
+          </div>
+        </article>
+
+        <!-- PASO 1 -->
+        <article class="step-panel" id="panel-1">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 1 · BOOTLOADER SECUNDARIO</span>
+            <h2>Instala <code>lk2nd</code> en la partición <code>RECOVERY</code></h2>
+            <p>Al instalar <code>lk2nd</code> en <strong>RECOVERY</strong> conservas Android intacto en <code>BOOT</code>: si reinicias normalmente, la SM-P350 vuelve a Android.</p>
+          </div>
+
+          <div class="callout-steps">
+            <div class="mini-step"><span>A</span><div>Apaga la SM-P350 por completo.</div></div>
+            <div class="mini-step"><span>B</span><div>Mantén <strong>Power + Vol− + Home</strong> (resaltados en el diagrama) hasta ver la pantalla azul de advertencia y pulsa <strong>Vol+</strong>.</div></div>
+            <div class="mini-step"><span>C</span><div>Conecta el cable USB al PC Ubuntu y verifica la detección con Heimdall.</div></div>
+          </div>
+
+          <div class="metro-grid">
+            <div class="tile tile-slate">
+              <h3>1. Verificar conexión Download Mode</h3>
+              <p class="tile-desc">Debe aparecer el indicador superior en <strong>Download Mode (04e8:685d)</strong> y responder <code>Device detected</code>.</p>
+              <button class="btn-secondary" id="btn-heimdall-detect">Ejecutar heimdall detect</button>
+            </div>
+
+            <div class="tile tile-cyan">
+              <h3>2. Flashear <code>lk2nd-sm-p350.img</code></h3>
+              <div class="radio-group">
+                <label class="radio-card selected">
+                  <input type="radio" name="lk2nd-part" value="RECOVERY" checked />
+                  <div><strong>RECOVERY (Recomendado)</strong><small>Mantiene Android en BOOT intacto</small></div>
+                </label>
+                <label class="radio-card">
+                  <input type="radio" name="lk2nd-part" value="BOOT" />
+                  <div><strong>BOOT (Avanzado)</strong><small>Arranca lk2nd por defecto</small></div>
+                </label>
+              </div>
+              <button class="btn-primary" id="btn-flash-lk2nd">Flashear lk2nd con Heimdall</button>
+            </div>
+          </div>
+        </article>
+
+        <!-- PASO 2 -->
+        <article class="step-panel" id="panel-2">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 2A · MICROSD DE DIAGNÓSTICO</span>
+            <h2>Graba la microSD ESP con <code>SM_P350Diag.efi</code></h2>
+            <p>Esta imagen GPT FAT32 de 64 MB permite probar UEFI, pantalla MDP5, aislamiento TrustZone y lectura de microSD <strong>antes</strong> de instalar Windows 8.1 RT.</p>
+          </div>
+
+          <div class="tile tile-slate">
+            <div class="tile-row-between">
+              <h3>Selecciona tu tarjeta microSD (disco raíz Ubuntu bloqueado)</h3>
+              <button class="btn-ghost" id="btn-reload-disks-2">↻ Buscar microSD</button>
+            </div>
+            <div id="disk-list-2" class="disk-grid">Buscando discos extraíbles...</div>
+            <div class="action-row">
+              <button class="btn-primary" id="btn-write-esp" disabled>Grabar sm-p350-esp-test.img en microSD</button>
+              <span class="hint-text">Se pedirá confirmación escribiendo el nombre del disco.</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- PASO 3 -->
+        <article class="step-panel" id="panel-3">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 2B · ARRANQUE UEFI EN RAM</span>
+            <h2>Arranca EDK2 ARM32 en RAM vía <code>fastboot boot</code></h2>
+            <p>Inserta la microSD recién grabada en la SM-P350, entra en <code>lk2nd</code> manteniendo <strong>Power + Vol+ + Home</strong> y arranca UEFI sin tocar la eMMC.</p>
+          </div>
+
+          <div class="tile tile-slate">
+            <div class="tile-row-between">
+              <h3>1. Confirmar <code>lk2nd</code> Fastboot</h3>
+              <button class="btn-secondary" id="btn-fastboot-check">Comprobar fastboot devices</button>
+            </div>
+            <p class="tile-desc">Comprueba que <code>lk2nd</code> reporta tu dispositivo <code>gt5note8wifi</code> por USB.</p>
+          </div>
+
+          <div class="tile tile-cyan">
+            <h3>2. Elegir variante de firmware UEFI ARM32</h3>
+            <div class="variant-grid" id="uefi-variants">
+              <label class="variant-card selected">
+                <input type="radio" name="uefi-variant" value="up-debug" checked />
+                <span class="v-tag rec">RECOMENDADA</span>
+                <strong>UP · DEBUG</strong>
+                <small>1 núcleo · Logs tempranos en pantalla</small>
+              </label>
+              <label class="variant-card">
+                <input type="radio" name="uefi-variant" value="up-release" />
+                <span class="v-tag">ESTABLE</span>
+                <strong>UP · RELEASE</strong>
+                <small>1 núcleo · Optimizado -O2</small>
+              </label>
+              <label class="variant-card">
+                <input type="radio" name="uefi-variant" value="smp-debug" />
+                <span class="v-tag">4-CORE</span>
+                <strong>SMP · DEBUG</strong>
+                <small>4 núcleos MP Parking + logs</small>
+              </label>
+              <label class="variant-card">
+                <input type="radio" name="uefi-variant" value="smp-release" />
+                <span class="v-tag">4-CORE</span>
+                <strong>SMP · RELEASE</strong>
+                <small>4 núcleos MP Parking · -O2</small>
+              </label>
+            </div>
+            <button class="btn-primary" id="btn-boot-uefi">Arrancar UEFI en RAM (fastboot boot)</button>
+          </div>
+
+          <div class="checklist-card">
+            <h4>¿Qué debes verificar en la pantalla de la SM-P350?</h4>
+            <ul>
+              <li><code>[1] GOP 768x1024 BGRX32</code> sin colores invertidos ni rayas.</li>
+              <li><code>[2] TZ/TIMA overlaps: 0 (SAFE)</code> y sin reinicio brusco.</li>
+              <li><code>[3] ACPI 5.0</code> mostrando <code>FACP</code>, <code>APIC</code>, <code>GTDT</code>, <code>CSRT</code>, <code>DSDT</code>.</li>
+              <li><code>[5] Volume FS0: [FOUND] \EFI\Boot\bootarm.efi</code>.</li>
+            </ul>
+          </div>
+        </article>
+
+        <!-- PASO 4 -->
+        <article class="step-panel" id="panel-4">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 3 · WINDOWS 8.1 RT ARM32</span>
+            <h2>Prepara la microSD de Windows 8.1 RT desde Ubuntu</h2>
+            <p>Usa tu propia imagen <code>install.wim</code> de Windows 8.1 RT ARM32 y tus HAL Qualcomm (<code>HalExtQCTimer.dll</code> / <code>HalExtQCWdogTimer.dll</code>).</p>
+          </div>
+
+          <div class="tile tile-slate">
+            <h3>A. Extraer extensiones HAL Qualcomm (opcional si ya las tienes)</h3>
+            <div class="input-row">
+              <input type="text" id="inp-mainos" placeholder="Carpeta MainOS montada (ej. /mnt/mainos)" />
+              <button class="btn-ghost" data-browse-target="inp-mainos" data-browse-mode="dir">Explorar…</button>
+              <button class="btn-secondary" id="btn-extract-hal">Extraer HAL</button>
+            </div>
+          </div>
+
+          <div class="tile tile-cyan">
+            <h3>B. Desplegar WIM ARM32 + HAL + cargador UEFI en microSD (≥ 16 GB)</h3>
+            <div class="form-grid">
+              <div class="field">
+                <label>Archivo Windows 8.1 RT ARM32 (<code>.wim</code> / <code>.esd</code>)</label>
+                <div class="input-row">
+                  <input type="text" id="inp-wim" placeholder="/ruta/a/install_win81rt_arm.wim" />
+                  <button class="btn-ghost" data-browse-target="inp-wim" data-browse-mode="wim">Explorar…</button>
+                </div>
+              </div>
+              <div class="field field-sm">
+                <label>Índice WIM</label>
+                <input type="number" id="inp-wim-index" value="1" min="1" />
+              </div>
+              <div class="field">
+                <label>Carpeta con <code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code></label>
+                <div class="input-row">
+                  <input type="text" id="inp-hal-dir" placeholder="./extracted_apq8016/hal_ext" />
+                  <button class="btn-ghost" data-browse-target="inp-hal-dir" data-browse-mode="dir">Explorar…</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="tile-row-between" style="margin-top: 12px;">
+              <label style="font-size: 0.85rem; color: var(--muted);">Selecciona la microSD destino:</label>
+              <button class="btn-ghost" id="btn-reload-disks-4">↻ Refrescar discos</button>
+            </div>
+            <div id="disk-list-4" class="disk-grid">Buscando discos extraíbles...</div>
+
+            <div class="action-row">
+              <button class="btn-primary" id="btn-prepare-winrt" disabled>Crear microSD Windows 8.1 RT</button>
+              <span class="hint-text">Al terminar verás los comandos finales de <code>bcdboot</code>/<code>bcdedit</code>.</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- PASO 5 -->
+        <article class="step-panel" id="panel-5">
+          <div class="panel-head">
+            <span class="phase-badge">FASE 4 · PERIFÉRICOS Y ROLLBACK</span>
+            <h2>Estado de periféricos SM-P350 y vuelta segura a Android</h2>
+            <p>Usa un hub <strong>USB OTG alimentado</strong> con teclado/ratón durante el primer inicio de Windows 8.1 RT mientras traes los drivers KMDF de Fase 4.</p>
+          </div>
+
+          <div class="periph-grid">
+            <div class="periph-card ok"><strong>Pantalla PLS 768×1024</strong><span>MDP5 BGRX32 · GOP BasicDisplay</span></div>
+            <div class="periph-card ok"><strong>eMMC + microSD</strong><span>QCOM2466 / PNP0D40 · CD GPIO 38</span></div>
+            <div class="periph-card ok"><strong>USB 2.0 OTG</strong><span>ChipIdea 0x078D9000 · PNP0D20</span></div>
+            <div class="periph-card wip"><strong>S-Pen Wacom EMR</strong><span>I2C3 0x56 · ACPI\WCOM5000 (INF listo)</span></div>
+            <div class="periph-card wip"><strong>Táctil Zinitix BT532</strong><span>I2C5 0x20 · ACPI\ZNTX0532 (INF listo)</span></div>
+            <div class="periph-card wip"><strong>Botones &amp; Hall</strong><span>Home 109 / Vol+ 107 / Hall 52 · PNP0C40</span></div>
+          </div>
+
+          <div class="tile tile-slate" style="margin-top: 14px;">
+            <h3>Volver a Android Stock (Rollback)</h3>
+            <ol class="rollback-list">
+              <li>Si instalaste <code>lk2nd</code> solo en <code>RECOVERY</code> y arrancaste UEFI con <code>fastboot boot</code>: <strong>mantén Power 10 s y reinicia normal</strong>. Android arranca sin cambios.</li>
+              <li>Para restaurar la partición <code>RECOVERY</code> original: entra a Download Mode y ejecuta <code>heimdall flash --RECOVERY stock-recovery.img</code> (o flashea tu paquete <code>AP_*.tar.md5</code> oficial en Odin).</li>
+            </ol>
+          </div>
+        </article>
+      </div>
+
+      <!-- Navegación inferior del asistente -->
+      <div class="wizard-footer">
+        <button id="btn-prev" class="btn-ghost" disabled>← Paso anterior</button>
+        <span id="step-counter" class="step-counter">Paso 1 de 6</span>
+        <button id="btn-next" class="btn-secondary">Siguiente paso →</button>
+      </div>
+
+      <!-- Consola en vivo SSE -->
+      <section class="console-drawer">
+        <div class="console-header">
+          <div class="console-title">
+            <span id="console-status-dot" class="status-dot idle"></span>
+            <strong id="console-heading">Consola en vivo — Listo</strong>
+          </div>
+          <div class="console-actions">
+            <button id="btn-copy-log" class="btn-mini">Copiar log</button>
+            <button id="btn-clear-log" class="btn-mini">Limpiar</button>
+          </div>
+        </div>
+        <pre id="console-output" class="console-output">WinRT SM-P350 Studio iniciado.
+Consejo: Activa "Simulación (Dry-Run)" arriba si deseas recorrer todo el proceso sin modificar tu tablet ni tu microSD.</pre>
+      </section>
+    </section>
+  </main>
+
+  <!-- Modal de doble confirmación para escrituras destructivas en disco -->
+  <div id="confirm-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-badge">CONFIRMACIÓN DE SEGURIDAD</div>
+      <h3 id="confirm-title">¿Borrar y escribir en microSD?</h3>
+      <p id="confirm-desc"></p>
+      <div class="confirm-target" id="confirm-target-box"></div>
+      <label class="confirm-label">
+        Escribe exactamente <strong id="confirm-expected">sdb</strong> para autorizar:
+      </label>
+      <input type="text" id="confirm-input" autocomplete="off" placeholder="Nombre del disco..." />
+      <div class="modal-actions">
+        <button id="confirm-cancel" class="btn-ghost">Cancelar</button>
+        <button id="confirm-ok" class="btn-danger" disabled>Confirmar y ejecutar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal navegador de archivos/carpetas en Ubuntu -->
+  <div id="browse-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-wide">
+      <div class="tile-row-between">
+        <h3 id="browse-title">Seleccionar archivo / carpeta</h3>
+        <button id="browse-close" class="btn-ghost">✕</button>
+      </div>
+      <div class="browse-bar">
+        <button id="browse-up" class="btn-mini">↑ Subir</button>
+        <input type="text" id="browse-path" readonly />
+        <button id="browse-select-dir" class="btn-primary hidden">Usar esta carpeta</button>
+      </div>
+      <div id="browse-entries" class="browse-entries"></div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -8,9 +8,21 @@ Stack completo construido desde código fuente para llevar **Windows 8.1 RT (ARM
 
 ---
 
-## Inicio rápido en Ubuntu (paso a paso)
+## Inicio rápido en Ubuntu (con Asistente Gráfico GUI o por terminal)
 
 Todos los binarios compilados ya vienen en `prebuilt/`. Desde tu PC con Ubuntu:
+
+### Opción recomendada — Abrir el Instalador Guiado (**WinRT SM-P350 Studio**)
+```bash
+git clone https://github.com/sudo-apt-update-user/WinRT-SM-P350.git
+cd WinRT-SM-P350
+bash scripts/launch_gui.sh
+```
+*(No requiere instalar paquetes Python extra; incluye detección USB en vivo, diagrama interactivo de botones de la SM-P350, selector seguro de microSD, verificación SHA-256, consola en tiempo real y modo **Simulación Dry-Run**. Para añadir un icono al menú de Ubuntu: `bash scripts/launch_gui.sh --install-desktop`).*
+
+---
+
+### Opción manual por terminal
 
 ### 1. Clonar y verificar archivos
 ```bash
@@ -71,10 +83,14 @@ WinRT-SM-P350/
 ├── docs/
 │   ├── HARDWARE-MAP.md                  # Mapa de memoria 2 GB, MMIO APQ8016, GSIVs y GPIOs SM-P350
 │   └── BRINGUP-GUIDE.md                 # Guía detallada por fases (Ubuntu + Windows, solución de problemas y rollback)
+├── gui/
+│   ├── smp350_installer.py              # Backend Python 3 stdlib (detección USB/discos, SHA-256, SSE, Dry-Run)
+│   └── static/                          # Interfaz Metro Lab + SVG interactivo SM-P350 (index.html, style.css, app.js, icon.svg)
 ├── patches/
 │   └── lk2nd/
 │       └── 0001-add-samsung-gt5note8wifi-sm-p350.patch
 ├── scripts/
+│   ├── launch_gui.sh                    # Lanza el instalador guiado GUI (+ --install-desktop para menú Ubuntu)
 │   ├── setup_ubuntu_host.sh             # Instala heimdall, fastboot, wimtools y reglas udev en Ubuntu
 │   └── build_uefi.sh                    # Compila BootShim + DTB + EDK2 ARM32 + boot.img + Odin .tar
 ├── tools/
