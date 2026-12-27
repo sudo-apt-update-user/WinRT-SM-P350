@@ -406,6 +406,8 @@ def build_action_command(action: str, params: dict[str, Any], dry_run: bool) -> 
         if not img:
             raise FileNotFoundError(f"No se encontró {allowed[variant]}.")
         cmd = ["fastboot", "boot", str(img)]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
         if dry_run:
             return (
                 ["echo", f"[SIMULACIÓN] {' '.join(cmd)}\n  -> Enviaría {img.name} a RAM (0x80008000) vía lk2nd sin flashear eMMC."],

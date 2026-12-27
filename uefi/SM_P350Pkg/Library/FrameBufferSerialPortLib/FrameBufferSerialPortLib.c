@@ -171,8 +171,7 @@ paint:
 	return;
 
 newline:
-	//  delay....
-	MicroSecondDelay( delay ); 
+	// Avoid calling ArchTimer MicroSecondDelay inside early PrePi framebuffer serial output
 
 	m_Position.y += scale_factor;
 	m_Position.x = 0;

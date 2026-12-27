@@ -27,8 +27,8 @@
 
 VOID EFIAPI ProcessLibraryConstructorList (VOID);
 
-/* APQ8016 / MSM8916 MDSS MDP5 Registers (verified against lk2nd msm8916/iomap.h) */
-#define APQ8016_MDSS_GDSCR                 0x0184D004U
+/* APQ8016 / MSM8916 MDSS MDP5 Registers (verified against lk2nd msm8916/clock.h & iomap.h) */
+#define APQ8016_MDSS_GDSCR                 0x0184D078U  /* MDP_GDSCR = REG_MM(0x4D078) */
 #define APQ8016_MDSS_GDSC_POWER_ON         (1U << 31)
 
 #define APQ8016_MDP_BASE                   0x01A00000U
@@ -39,7 +39,9 @@ VOID EFIAPI ProcessLibraryConstructorList (VOID);
 
 #define APQ8016_MDP_VP_0_VIG_0_BASE        (APQ8016_MDP_BASE + 0x5000U)
 #define APQ8016_MDP_VP_0_RGB_0_BASE        (APQ8016_MDP_BASE + 0x15000U)
+#define APQ8016_MDP_VP_0_RGB_1_BASE        (APQ8016_MDP_BASE + 0x17000U)
 #define APQ8016_MDP_VP_0_DMA_0_BASE        (APQ8016_MDP_BASE + 0x25000U)
+#define APQ8016_MDP_VP_0_DMA_1_BASE        (APQ8016_MDP_BASE + 0x27000U)
 
 #define APQ8016_PIPE_SSPP_SRC_IMG_SIZE     0x0004U
 #define APQ8016_PIPE_SSPP_SRC0_ADDR        0x0014U
@@ -51,6 +53,11 @@ VOID EFIAPI ProcessLibraryConstructorList (VOID);
 #define MDP5_FORMAT_BGRX8888               0x000236FFU
 #define MDP5_UNPACK_BGRX8888               0x03020001U
 
+STATIC CONST CHAR8 *mMdpPipeName  = "NONE";
+STATIC UINT32       mMdpOldFbAddr = 0;
+STATIC UINT32       mMdpLiveW     = 0;
+STATIC UINT32       mMdpLiveH     = 0;
+
 STATIC
 VOID
 Mdp5SwitchToBgra32 (
@@ -58,12 +65,15 @@ Mdp5SwitchToBgra32 (
   )
 {
   CONST struct {
-    UINT32 PipeBase;
-    UINT32 FlushBit;
+    CONST CHAR8 *Name;
+    UINT32       PipeBase;
+    UINT32       FlushBit;
   } Pipes[] = {
-    { APQ8016_MDP_VP_0_RGB_0_BASE, (1U << 3)  },
-    { APQ8016_MDP_VP_0_VIG_0_BASE, (1U << 0)  },
-    { APQ8016_MDP_VP_0_DMA_0_BASE, (1U << 11) },
+    { "RGB_0", APQ8016_MDP_VP_0_RGB_0_BASE, (1U << 3)  },
+    { "VIG_0", APQ8016_MDP_VP_0_VIG_0_BASE, (1U << 0)  },
+    { "DMA_0", APQ8016_MDP_VP_0_DMA_0_BASE, (1U << 11) },
+    { "RGB_1", APQ8016_MDP_VP_0_RGB_1_BASE, (1U << 4)  },
+    { "DMA_1", APQ8016_MDP_VP_0_DMA_1_BASE, (1U << 12) },
   };
 
   UINT32 FbBase   = FixedPcdGet32 (PcdMipiFrameBufferAddress);
@@ -71,8 +81,10 @@ Mdp5SwitchToBgra32 (
   UINT32 Height   = FixedPcdGet32 (PcdMipiFrameBufferHeight);
   UINT32 FbSize;
   UINTN  Idx;
+  UINT32 Px;
+  UINT32 *Fb32;
 
-  /* Guard MMIO access: only touch MDP5 if MDSS GDSC power domain is ON */
+  /* Guard MMIO access: only touch MDP5 if MDSS GDSC power domain is ON (0x0184D078 bit 31) */
   if ((MmioRead32 (APQ8016_MDSS_GDSCR) & APQ8016_MDSS_GDSC_POWER_ON) == 0) {
     return;
   }
@@ -91,11 +103,22 @@ Mdp5SwitchToBgra32 (
       Height = LiveH;
     }
 
+    mMdpPipeName  = Pipes[Idx].Name;
+    mMdpOldFbAddr = CurAddr;
+    mMdpLiveW     = Width;
+    mMdpLiveH     = Height;
+
     FbSize = Width * Height * 4U;
     ZeroMem ((VOID *)(UINTN)FbBase, FbSize);
+
+    /* Paint a crisp 8-pixel WinRT cyan bar at top for instant visual bring-up telemetry */
+    Fb32 = (UINT32 *)(UINTN)FbBase;
+    for (Px = 0; Px < Width * 8U; Px++) {
+      Fb32[Px] = 0xFF00B7F1U;
+    }
     WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)FbBase, FbSize);
 
-    /* Reprogram active Samsung splash pipe to 32-bit BGRX at cont_splash_mem (0x83000000) */
+    /* Reprogram active Samsung/lk2nd splash pipe to 32-bit BGRX at cont_splash_mem (0x83000000) */
     MmioWrite32 (Pipes[Idx].PipeBase + APQ8016_PIPE_SSPP_SRC0_ADDR, FbBase);
     MmioWrite32 (Pipes[Idx].PipeBase + APQ8016_PIPE_SSPP_SRC_YSTRIDE, Width * 4U);
     MmioWrite32 (Pipes[Idx].PipeBase + APQ8016_PIPE_SSPP_SRC_FORMAT, MDP5_FORMAT_BGRX8888);
@@ -122,13 +145,22 @@ EarlyPlatformInit (
   Mdp5SwitchToBgra32 ();
   SerialPortInitialize ();
 
-  DEBUG ((EFI_D_INFO, "\nEDK2 UEFI (ARM32) for Samsung Galaxy Tab A 8.0 S-Pen (SM-P350 / APQ8016)\n"));
+  DEBUG ((EFI_D_INFO, "\n\nEDK2 UEFI (ARM32) for Samsung Galaxy Tab A 8.0 S-Pen (SM-P350 / APQ8016)\n"));
   DEBUG ((
     EFI_D_INFO,
-    "Firmware %s built %a %a (WinRT 8.1 Bring-up)\n\n",
+    "Firmware %s built %a %a (WinRT 8.1 Bring-up)\n",
     (CHAR16 *)PcdGetPtr (PcdFirmwareVersionString),
     __DATE__,
     __TIME__
+  ));
+  DEBUG ((
+    EFI_D_INFO,
+    "MDP5 pipe=%a oldFB=0x%08x -> newFB=0x%08x (%ux%u BGRX32)\n\n",
+    mMdpPipeName,
+    mMdpOldFbAddr,
+    FixedPcdGet32 (PcdMipiFrameBufferAddress),
+    mMdpLiveW,
+    mMdpLiveH
   ));
 }
 

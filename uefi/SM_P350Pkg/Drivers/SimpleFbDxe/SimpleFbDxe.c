@@ -18,7 +18,7 @@
 
 #include <Protocol/GraphicsOutput.h>
 
-#define APQ8016_MDSS_GDSCR             0x0184D004U
+#define APQ8016_MDSS_GDSCR             0x0184D078U  /* MDP_GDSCR = REG_MM(0x4D078) */
 #define APQ8016_MDSS_GDSC_POWER_ON     (1U << 31)
 #define APQ8016_MDP_BASE               0x01A00000U
 #define APQ8016_MDP_VP_0_VIG_0_BASE    (APQ8016_MDP_BASE + 0x5000U)
