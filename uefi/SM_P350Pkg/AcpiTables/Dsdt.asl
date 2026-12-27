@@ -109,24 +109,23 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
 
         /* =====================================================================
          * SDHC1: Internal 16 GB eMMC (8-bit, Non-Removable)
-         * Exposes _CID PNP0D40 so Windows 8.1 RT inbox sdbus.sys can bind,
-         * while _HID QCOM2466 also matches Qualcomm qcsdhc.sys.
+         * Matches verified Qualcomm Windows ARM32 DSDT: single 0x200 SDHCI
+         * register window (0x07824900) and single HC interrupt (GSIV 155 / 0x9B).
+         * Exposes _CID PNP0D40 so Windows 8.1 RT inbox sdbus.sys binds cleanly.
          * ===================================================================== */
         Device (SDC1)
         {
             Name (_HID, "QCOM2466")
             Name (_CID, "PNP0D40")
-            Name (_UID, 1)
+            Name (_UID, 0)
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()
                 {
-                    Memory32Fixed (ReadWrite, 0x07824900, 0x0000011C)
-                    Memory32Fixed (ReadWrite, 0x07824000, 0x00000800)
+                    Memory32Fixed (ReadWrite, 0x07824900, 0x00000200)
                     Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive, , , )
                     {
-                        155,
-                        170
+                        155
                     }
                 })
                 Return (RBUF)
@@ -134,33 +133,29 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
 
             Device (EMMC)
             {
-                Name (_ADR, 0x00000008)
+                Method (_ADR, 0, NotSerialized) { Return (0x08) }
                 Method (_RMV, 0, NotSerialized) { Return (0x00) }
             }
         }
 
         /* =====================================================================
-         * SDHC2: External microSD Slot (4-bit, Removable, CD = GPIO 38 active-low)
+         * SDHC2: External microSD Slot (disabled during eMMC bring-up so inbox
+         * sdbus.sys does not touch unclocked 0x07864900 when no SD is inserted
+         * or before QCOM240C TLMM GPIO driver is installed).
          * ===================================================================== */
         Device (SDC2)
         {
             Name (_HID, "QCOM2466")
-            Name (_CID, "PNP0D40")
-            Name (_UID, 2)
+            Name (_UID, 1)
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()
                 {
-                    Memory32Fixed (ReadWrite, 0x07864900, 0x0000011C)
-                    Memory32Fixed (ReadWrite, 0x07864000, 0x00000800)
+                    Memory32Fixed (ReadWrite, 0x07864900, 0x00000200)
                     Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive, , , )
                     {
-                        157,
-                        253
-                    }
-                    GpioInt (Edge, ActiveBoth, Exclusive, PullNone, 0, "\\_SB.TLMM", 0, ResourceConsumer, , )
-                    {
-                        38
+                        157
                     }
                 })
                 Return (RBUF)
@@ -168,23 +163,25 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
         }
 
         /* =====================================================================
-         * ChipIdea USB 2.0 OTG Controller (0x078D9000, GSIV 166 / 172)
-         * Exposes _CID PNP0D20 (EHCI Host) and _HID QCOM2488.
+         * ChipIdea USB 2.0 OTG Controller (0x078D9000, GSIV 166)
+         * IMPORTANT: Do NOT expose _CID PNP0D20 at 0x078D9000! ChipIdea vendor
+         * regs start at 0x078D9000 (EHCI caps are at +0x100) and USB_HS clocks
+         * are not initialized for EHCI host mode -> inbox usbehci.sys crashes
+         * with SYSTEM_THREAD_EXCEPTION_NOT_HANDLED (0x7E).
          * ===================================================================== */
         Device (USB0)
         {
-            Name (_HID, "QCOM2488")
-            Name (_CID, "PNP0D20")
+            Name (_HID, "QCOM24B7")
             Name (_UID, 0)
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()
                 {
-                    Memory32Fixed (ReadWrite, 0x078D9000, 0x00000400)
+                    Memory32Fixed (ReadWrite, 0x078D9000, 0x00000300)
                     Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive, , , )
                     {
-                        166,
-                        172
+                        166
                     }
                 })
                 Return (RBUF)
@@ -405,6 +402,7 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
         {
             Name (_HID, "PNP0C40")
             Name (_UID, 0)
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()
