@@ -455,18 +455,20 @@
             <summary>¿Dónde conseguir la imagen Windows 8.1 RT ARM32 y los drivers Qualcomm APQ8016?</summary>
             <ul>
               <li><strong>Imagen Windows 8.1 RT ARM32 (<code>.iso</code> / <code>install.wim</code>):</strong> descarga oficial de <em>Microsoft Surface Recovery Image</em> para Surface RT / Surface 2 (requiere número de serie Surface) o medios oficiales de Visual Studio / MSDN para Windows RT 8.1 ARM32 (Update 3).</li>
-              <li><strong>Drivers HAL Qualcomm obligatorios (<code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code>):</strong> extráelos de una imagen oficial de <strong>Windows 10 IoT Core para DragonBoard 410c</strong> (mismo SoC <code>APQ8016</code>, página oficial <code>ms-iot</code> de Microsoft) o de una FFU oficial de <strong>Windows Phone 8.1</strong> con Snapdragon 400/410 (p. ej. <em>LG Lancet</em> MSM8916 o <em>Lumia 640 / 640 XL</em>).</li>
+              <li><strong>Drivers HAL Qualcomm obligatorios (<code>HalExtQCTimer.dll</code> y <code>HalExtQCWdogTimer.dll</code>):</strong> ahora puedes seleccionar directamente un archivo <strong><code>.ffu</code></strong> (sin Windows ni montaje manual), p. ej. <strong>Lumia 640 XL (<code>RM-1066</code>)</strong>, <strong>Lumia 640</strong>, <strong>LG Lancet</strong> o <strong>Windows 10 IoT Core DragonBoard 410c</strong> (<code>APQ8016</code>).</li>
               <li><strong>BCD nativo incluido:</strong> este instalador crea <code>\EFI\Microsoft\Boot\BCD</code> directamente en Ubuntu con <code>testsigning=on</code>, <code>nointegritychecks=on</code>, <code>onecpu=on</code> y modo <code>locate</code> (sin necesitar PC con Windows).</li>
             </ul>
           </details>
 
           <div class="tile tile-slate" style="margin-top: 10px;">
-            <h3>A. Extraer extensiones HAL Qualcomm desde MainOS (opcional si ya tienes las DLL)</h3>
+            <h3>A. Extraer HAL Qualcomm desde archivo <code>.ffu</code> (RM-1066 / DB410c) o carpeta <code>MainOS</code></h3>
             <div class="input-row">
-              <input type="text" id="inp-mainos" placeholder="Carpeta MainOS montada (ej. /mnt/mainos)" />
-              <button class="btn-ghost" data-browse-target="inp-mainos" data-browse-mode="dir">Explorar…</button>
+              <input type="text" id="inp-mainos" placeholder="Archivo .ffu (ej. RM1066_...ffu), imagen .img o carpeta MainOS" />
+              <button class="btn-ghost" data-browse-target="inp-mainos" data-browse-mode="ffu">Explorar…</button>
+              <button class="btn-ghost" id="btn-inspect-ffu" title="Leer cabeceras y particiones GPT del .ffu sin extraer">Inspeccionar FFU</button>
               <button class="btn-secondary" id="btn-extract-hal">Extraer HAL</button>
             </div>
+            <p class="tile-desc" style="margin-top:6px;">Lee archivos <code>.ffu</code> directamente en Ubuntu sin <code>sudo</code>, verifica arquitectura PE ARM32 y guarda las DLL en <code>./extracted_apq8016/hal_ext</code>.</p>
           </div>
 
           <div style="margin-top: 10px;">

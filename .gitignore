@@ -27,6 +27,7 @@ out/*.efi
 *.cat
 winrt-payload/
 hal-drivers/
+extracted_apq8016/
 
 # User eMMC partition backups & direct eMMC build staging (NEVER commit)
 backups/

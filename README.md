@@ -62,8 +62,8 @@ fastboot boot prebuilt/uefi-sm-p350-up-debug.img
 ### 5. Fase 3 — Instalar Windows 8.1 RT ARM32 directamente en la eMMC interna
 Reutiliza las particiones GPT de fábrica **`cache`** (ESP FAT32 + BCD nativo generado en Ubuntu) y **`userdata`** (NTFS sparse flasheado por `lk2nd`), **sin modificar la tabla GPT ni tocar `sbl1`, `aboot`, `tz`, `efs` ni `recovery`**:
 ```bash
-# Extraer HalExtQCTimer.dll y HalExtQCWdogTimer.dll desde DragonBoard 410c IoT / WP8.1:
-bash winrt-toolkit/extract_hal_drivers_ubuntu.sh /mnt/mainos ./extracted_apq8016
+# Extraer HalExtQCTimer.dll y HalExtQCWdogTimer.dll directo desde un .ffu (sin sudo, ej. Lumia RM-1066 o DragonBoard 410c) o MainOS montado:
+bash winrt-toolkit/extract_hal_drivers_ubuntu.sh ./RM1066_...ffu ./extracted_apq8016
 
 # Generar ESP+BCD nativo + imagen NTFS sparse y flashear directo a cache + userdata vía lk2nd:
 sudo bash winrt-toolkit/install_winrt_emmc_ubuntu.sh \
@@ -99,18 +99,19 @@ WinRT-SM-P350/
 │   ├── HARDWARE-MAP.md                  # Mapa de memoria 2 GB, MMIO APQ8016, GSIVs y GPIOs SM-P350
 │   └── BRINGUP-GUIDE.md                 # Guía detallada por fases (Ubuntu + Windows, solución de problemas y rollback)
 ├── gui/
-│   ├── smp350_installer.py              # Backend Python 3 stdlib (USB, respaldo eMMC sin TWRP, flash directo, SHA-256, SSE, Dry-Run)
+│   ├── smp350_installer.py              # Backend Python 3 stdlib (USB, respaldo eMMC sin TWRP, FFU, flash directo, SHA-256, SSE, Dry-Run)
 │   └── static/                          # Interfaz Metro Lab + SVG interactivo SM-P350 (index.html, style.css, app.js, icon.svg)
 ├── patches/
 │   └── lk2nd/
 │       └── 0001-add-samsung-gt5note8wifi-sm-p350.patch
 ├── scripts/
 │   ├── launch_gui.sh                    # Lanza el instalador guiado GUI (+ --install-desktop para menú Ubuntu)
-│   ├── setup_ubuntu_host.sh             # Instala heimdall, fastboot, wimtools, img2simg y reglas udev en Ubuntu
+│   ├── setup_ubuntu_host.sh             # Instala heimdall, fastboot, wimtools, p7zip-full, img2simg y reglas udev en Ubuntu
 │   └── build_uefi.sh                    # Compila BootShim + DTB + EDK2 ARM32 + boot.img + Odin .tar
 ├── tools/
 │   ├── mkbootimg_p350.py                # Empaquetador Android bootimg v0 + DTB + SEANDROIDENFORCE + Odin tar
 │   ├── create_winrt_bcd.py              # Generador nativo en Python del registro UEFI BCD (locate / GPT + testsigning + onecpu)
+│   ├── ffu_extract_mainos.py            # Lector puro en Python de Microsoft FFU v1/v2 (GPT + MainOS + HAL sin sudo)
 │   └── raw2simg.py                      # Conversor raw -> Android sparse (.simg) compatible con lk2nd sin dependencias externas
 ├── uefi/
 │   ├── BootShim/                        # BootShim ARM32 (relocación segura a 0x80200000 + cabecera zImage + DTB)

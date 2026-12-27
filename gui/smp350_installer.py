@@ -212,6 +212,7 @@ def detect_tools() -> dict[str, Any]:
         "mkfs.ntfs",
         "wimapply",
         "img2simg",
+        "7z",
         "xz",
         "dd",
         "pkexec",
@@ -440,21 +441,47 @@ def build_action_command(action: str, params: dict[str, Any], dry_run: bool) -> 
             )
         return cmd, f"Arrancando UEFI ARM32 ({variant}) en RAM vía fastboot"
 
+    if action == "inspect_ffu":
+        ffu_path = str(params.get("ffu_path", "")).strip()
+        if not ffu_path:
+            raise ValueError("Debes seleccionar un archivo .ffu (ej. RM1066_...ffu).")
+        tool = ROOT_DIR / "tools" / "ffu_extract_mainos.py"
+        cmd = [sys.executable, str(tool), ffu_path, "--info"]
+        if dry_run:
+            return (
+                [
+                    "echo",
+                    f"[SIMULACIÓN] python3 tools/ffu_extract_mainos.py {ffu_path} --info\n"
+                    "  -> Mostraría Platform ID, versión OS y tabla de particiones GPT (MainOS, EFIESP, etc.).",
+                ],
+                "Inspeccionar archivo FFU (simulado)",
+            )
+        if not Path(ffu_path).is_file():
+            raise FileNotFoundError(f"No se encontró el archivo FFU: '{ffu_path}'.")
+        return cmd, f"Inspeccionando cabeceras y GPT de {Path(ffu_path).name}"
+
     if action == "extract_hal":
         mainos = str(params.get("mainos_dir", "")).strip()
         out_dir = str(params.get("out_dir", str(ROOT_DIR / "extracted_apq8016"))).strip()
         if not mainos:
-            raise ValueError("Debes indicar la carpeta MainOS montada (ej. /mnt/mainos).")
+            raise ValueError("Debes indicar un archivo .ffu (ej. Lumia RM-1066 / DB410c), imagen .img o carpeta MainOS.")
         script = ROOT_DIR / "winrt-toolkit" / "extract_hal_drivers_ubuntu.sh"
         cmd = ["bash", str(script), mainos, out_dir]
+        if shutil.which("stdbuf"):
+            cmd = ["stdbuf", "-oL", "-eL"] + cmd
         if dry_run:
             return (
-                ["echo", f"[SIMULACIÓN] {' '.join(cmd)}\n  -> Buscaría HalExtQCTimer.dll, HalExtQCWdogTimer.dll y drivers APQ8016 en {mainos}."],
+                [
+                    "echo",
+                    f"[SIMULACIÓN] bash winrt-toolkit/extract_hal_drivers_ubuntu.sh {mainos} {out_dir}\n"
+                    f"  -> Leería MainOS (soporte directo .ffu sin sudo) y extraería HalExtQCTimer.dll / HalExtQCWdogTimer.dll.",
+                ],
                 "Extraer extensiones HAL Qualcomm (simulado)",
             )
-        if not Path(mainos).is_dir():
-            raise FileNotFoundError(f"La carpeta '{mainos}' no existe.")
-        return cmd, f"Extrayendo HAL Qualcomm desde {mainos}"
+        src_p = Path(mainos)
+        if not src_p.is_dir() and not src_p.is_file():
+            raise FileNotFoundError(f"La ruta '{mainos}' no existe.")
+        return cmd, f"Extrayendo HAL Qualcomm desde {src_p.name}"
 
     if action == "prepare_winrt_sd":
         dev = str(params.get("device", "")).strip()
@@ -751,6 +778,8 @@ def browse_filesystem(req_path: str, mode: str = "any") -> dict[str, Any]:
             if mode == "dir" and not is_dir:
                 continue
             if mode == "wim" and not is_dir and child.suffix.lower() not in (".wim", ".esd", ".iso"):
+                continue
+            if mode == "ffu" and not is_dir and child.suffix.lower() not in (".ffu", ".img", ".vhd", ".bin", ".raw"):
                 continue
             size = 0
             if not is_dir:

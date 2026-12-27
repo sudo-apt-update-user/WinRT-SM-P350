@@ -393,9 +393,13 @@
     btn.onclick = () => {
       browseTargetInput = btn.dataset.browseTarget;
       browseMode = btn.dataset.browseMode || "any";
-      $("#browse-title").textContent =
-        browseMode === "dir" ? "Seleccionar carpeta en Ubuntu" : "Seleccionar imagen ISO / WIM / ESD";
-      $("#browse-select-dir").classList.toggle("hidden", browseMode !== "dir");
+      const titles = {
+        dir: "Seleccionar carpeta en Ubuntu",
+        ffu: "Seleccionar archivo .ffu / .img o carpeta MainOS",
+        wim: "Seleccionar imagen ISO / WIM / ESD",
+      };
+      $("#browse-title").textContent = titles[browseMode] || "Seleccionar archivo o carpeta";
+      $("#browse-select-dir").classList.toggle("hidden", browseMode !== "dir" && browseMode !== "ffu");
       $("#browse-modal").classList.remove("hidden");
       const curVal = $(`#${browseTargetInput}`).value.trim();
       loadBrowse(curVal || "");
@@ -505,9 +509,28 @@
     runAction("fastboot_boot_uefi", { variant });
   };
 
+  $("#btn-inspect-ffu").onclick = () => {
+    const src = $("#inp-mainos").value.trim();
+    if (!src) {
+      appendLog("[WARN] Selecciona primero un archivo .ffu (ej. RM1066_...ffu) para inspeccionar.");
+      return;
+    }
+    runAction("inspect_ffu", { ffu_path: src });
+  };
+
   $("#btn-extract-hal").onclick = () => {
     const mainos = $("#inp-mainos").value.trim();
+    if (!mainos) {
+      appendLog("[WARN] Selecciona un archivo .ffu (ej. RM-1066 / DB410c), una imagen .img o una carpeta MainOS.");
+      return;
+    }
     runAction("extract_hal", { mainos_dir: mainos });
+    if (!$("#inp-emmc-hal").value.trim()) {
+      $("#inp-emmc-hal").value = "./extracted_apq8016/hal_ext";
+    }
+    if (!$("#inp-hal-dir").value.trim()) {
+      $("#inp-hal-dir").value = "./extracted_apq8016/hal_ext";
+    }
   };
 
   $("#btn-install-emmc").onclick = () => {
