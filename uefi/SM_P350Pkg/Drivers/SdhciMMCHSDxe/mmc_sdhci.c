@@ -1582,7 +1582,10 @@ static uint32_t mmc_card_init(struct mmc_device *dev)
 		 * 2. DDR mode host, if supported by host & card
 		 * 3. Use normal speed mode with supported bus width
 		 */
-		if (host->caps.hs400_support && mmc_card_supports_hs400_mode(card))
+		/* Force standard 50 MHz High-Speed mode (no HS400/HS200/DDR Qualcomm DLL)
+		 * so Windows ARM32 inbox sdbus.sys (PNP0D40) can take over SDC1 cleanly.
+		 */
+		if (0 && host->caps.hs400_support && mmc_card_supports_hs400_mode(card))
 		{
 			dprintf(INFO, "SDHC Running in HS400 mode\n");
 			DEBUG ((EFI_D_INFO | EFI_D_LOAD, "SDHC Running in HS400 mode \n"));
@@ -1594,10 +1597,10 @@ static uint32_t mmc_card_init(struct mmc_device *dev)
 				return mmc_return;
 			}
 		}
-		else if (
+		else if (0 && (
 			(FeaturePcdGet(PcdMmcHs200Caps) && (host->caps.hs200_support && host->caps.sdr104_support && mmc_card_supports_hs200_mode(card))) ||
 			(!FeaturePcdGet(PcdMmcHs200Caps) && (host->caps.sdr104_support && mmc_card_supports_hs200_mode(card)))
-		)
+		))
 		{
 			DEBUG ((EFI_D_INFO | EFI_D_LOAD, "SDHC Running in HS200 mode \n"));
 			dprintf(INFO, "SDHC Running in HS200 mode\n");
@@ -1608,7 +1611,7 @@ static uint32_t mmc_card_init(struct mmc_device *dev)
 								  card->rca);
 				return mmc_return;
 			}
-		} else if (host->caps.ddr_support && mmc_card_supports_ddr_mode(card)) {
+		} else if (0 && host->caps.ddr_support && mmc_card_supports_ddr_mode(card)) {
 			DEBUG ((EFI_D_INFO | EFI_D_LOAD, "SDHC Running in DDR mode \n"));
 			dprintf(INFO, "SDHC Running in DDR mode\n");
 			mmc_return = mmc_set_ddr_mode(host, card);
