@@ -175,11 +175,13 @@ def build_bcd_tree(
         ("12000004", RegValue.sz(description)),
         ("12000005", RegValue.sz(locale)),
         ("14000006", RegValue.multi_sz([BOOTLOADER_SETTINGS_GUID])),
+        ("16000009", RegValue.bcd_bool(False)), # recoveryenabled = no (evita pantalla Recovery 0xc0000001)
         ("16000060", RegValue.bcd_bool(True)),  # isolatedcontext
         ("21000001", RegValue.binary(os_dev)),
         ("22000002", RegValue.sz(r"\Windows")),
         ("25000020", RegValue.bcd_u64(0)),      # nx = OptIn
         ("250000c2", RegValue.bcd_u64(1)),      # bootmenupolicy = Standard
+        ("250000e0", RegValue.bcd_u64(1)),      # bootstatuspolicy = IgnoreAllFailures
         ("26000024", RegValue.bcd_bool(True)),  # nocrashautoreboot = yes (mantener BSOD visible)
     ]
     if nointegritychecks:
