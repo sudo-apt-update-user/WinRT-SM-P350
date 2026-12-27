@@ -558,6 +558,7 @@ def _extract_from_ntfs_with_7z(ntfs_img: Path, out_dir: Path, seven_zip: str) ->
     drv_paths: list[str] = []
     hal_re = re.compile(r"^windows/system32/halextqc[^/]*\.dll$", re.IGNORECASE)
     drv_re = re.compile(r"^windows/system32/driverstore/filerepository/([^/]+)/.+$", re.IGNORECASE)
+    sys_drv_re = re.compile(r"^windows/system32/drivers/(qc[^/]*\.sys|qcom[^/]*\.sys)$", re.IGNORECASE)
 
     cur_path = ""
     cur_is_dir = False
@@ -572,6 +573,8 @@ def _extract_from_ntfs_with_7z(ntfs_img: Path, out_dir: Path, seven_zip: str) ->
         if ":" not in norm:
             if hal_re.match(norm):
                 hal_paths.append(cur_path)
+            elif sys_drv_re.match(norm):
+                drv_paths.append(cur_path)
             else:
                 m = drv_re.match(norm)
                 if m:
@@ -635,6 +638,13 @@ def _extract_from_ntfs_with_7z(ntfs_img: Path, out_dir: Path, seven_zip: str) ->
             norm = rel.replace("\\", "/").lstrip("/")
             src = extract_root / norm
             if not src.is_file():
+                continue
+            sm = sys_drv_re.match(norm)
+            if sm:
+                dst = drv_out / "system32_drivers" / src.name
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(src, dst)
+                drv_pkgs.add(f"system32_drivers/{src.name}")
                 continue
             m = drv_re.match(norm)
             if not m:
