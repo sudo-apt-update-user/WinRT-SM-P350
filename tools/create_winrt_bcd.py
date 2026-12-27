@@ -125,6 +125,7 @@ def build_bcd_tree(
     disk_guid: str | None = None,
     esp_part_guid: str | None = None,
     win_part_guid: str | None = None,
+    winload_path: str = r"\Windows\system32\winload.efi",
 ) -> RegKey:
     root = RegKey("BCD00000000")
     desc = root.get_or_create("Description")
@@ -171,7 +172,7 @@ def build_bcd_tree(
     # {default} Windows 8.1 RT ARM32 OS Loader
     loader_elems: list[tuple[str, RegValue]] = [
         ("11000001", RegValue.binary(win_dev)),
-        ("12000002", RegValue.sz(r"\Windows\system32\winload.efi")),
+        ("12000002", RegValue.sz(winload_path)),
         ("12000004", RegValue.sz(description)),
         ("12000005", RegValue.sz(locale)),
         ("14000006", RegValue.multi_sz([BOOTLOADER_SETTINGS_GUID])),
@@ -433,6 +434,11 @@ def main() -> int:
     parser.add_argument("--disk-guid", default=None, help="GPT Disk GUID explícito (opcional; por defecto usa locate)")
     parser.add_argument("--esp-part-guid", default=None, help="GPT Unique Partition GUID de la ESP (cache)")
     parser.add_argument("--win-part-guid", default=None, help="GPT Unique Partition GUID de Windows (userdata)")
+    parser.add_argument(
+        "--winload-path",
+        default=r"\Windows\system32\winload.efi",
+        help=r"Ruta de winload.efi (ej: \Windows\System32\Boot\winload.efi para Win10 IoT Core)",
+    )
     args = parser.parse_args()
 
     tree = build_bcd_tree(
@@ -443,6 +449,7 @@ def main() -> int:
         disk_guid=args.disk_guid,
         esp_part_guid=args.esp_part_guid,
         win_part_guid=args.win_part_guid,
+        winload_path=args.winload_path,
     )
     hive_bytes = HiveWriter().build(tree)
     args.output.parent.mkdir(parents=True, exist_ok=True)
