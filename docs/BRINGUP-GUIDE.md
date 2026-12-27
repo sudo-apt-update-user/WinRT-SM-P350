@@ -87,7 +87,31 @@ fastboot boot out/uefi-sm-p350-up-debug.img
 
 ## Fase 3 — Preparar microSD con Windows 8.1 RT ARM32
 
-Ejecuta estos pasos en un PC con **Windows 10/11 (PowerShell como Administrador)**.
+### Opción A — Desde Ubuntu Linux (nativo con `wimtools`)
+
+1. Instala las herramientas y reglas `udev` en tu PC Ubuntu (una sola vez):
+   ```bash
+   bash scripts/setup_ubuntu_host.sh
+   ```
+   *(Usa `--with-build-deps` si también deseas recompilar `lk2nd`/EDK2 localmente en tu PC).*
+
+2. Extrae `HalExtQCTimer.dll` y `HalExtQCWdogTimer.dll` desde una imagen MainOS montada (por ejemplo en `/mnt/mainos`):
+   ```bash
+   bash winrt-toolkit/extract_hal_drivers_ubuntu.sh /mnt/mainos ./extracted_apq8016
+   ```
+
+3. Particiona la microSD en GPT, aplica el `.wim` ARM32 con `wimapply`, inyecta los HAL y prepara `bootmgfw.efi` / `bootarm.efi` / `SM_P350Diag.efi`:
+   ```bash
+   sudo bash winrt-toolkit/prepare_winrt_sdcard_ubuntu.sh \
+     --device /dev/sdX \
+     --wim ./install_win81rt_arm.wim \
+     --wim-index 1 \
+     --hal-dir ./extracted_apq8016/hal_ext \
+     --diag-efi ./out/SM_P350Diag.efi
+   ```
+   > **Nota sobre BCD en Ubuntu:** El script realiza todo el particionado GPT, despliegue NTFS del WIM, inyección HAL y copia de `bootmgfw.efi`/`bootarm.efi`. Al finalizar te muestra los comandos exactos de `bcdboot`/`bcdedit` (para crear `\EFI\Microsoft\Boot\BCD` usando una VM ligera de Windows/WinPE en Ubuntu o un PC con Windows).
+
+### Opción B — Desde Windows 10/11 (PowerShell como Administrador)
 
 ### 3.1 Particionar la tarjeta microSD en GPT
 
