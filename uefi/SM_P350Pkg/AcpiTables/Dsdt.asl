@@ -25,21 +25,21 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
         {
             Name (_HID, "ACPI0007")
             Name (_UID, 1)
-            Method (_STA, 0, NotSerialized) { Return (0x0F) }
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
         }
 
         Device (CPU2)
         {
             Name (_HID, "ACPI0007")
             Name (_UID, 2)
-            Method (_STA, 0, NotSerialized) { Return (0x0F) }
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
         }
 
         Device (CPU3)
         {
             Name (_HID, "ACPI0007")
             Name (_UID, 3)
-            Method (_STA, 0, NotSerialized) { Return (0x0F) }
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
         }
 
         /* =====================================================================
