@@ -25,13 +25,13 @@ Se recomienda instalar `lk2nd` inicialmente en la partición **`recovery`** (con
 
 Pon la SM-P350 en **Download Mode** (`Power + Vol- + Home`, luego `Vol+` para confirmar):
 
-* **Con Heimdall (recomendado en Linux):**
+* **Con Heimdall (recomendado en Ubuntu/Linux):**
   ```bash
-  heimdall flash --RECOVERY out/lk2nd-sm-p350.img
+  heimdall flash --RECOVERY prebuilt/lk2nd-sm-p350.img
   ```
 * **Con Odin (Windows):**
-  * Carga `out/lk2nd-sm-p350-odin-recovery.tar` en la casilla **AP** (desmarca *Auto Reboot* si deseas entrar directo a `lk2nd`).
-  * *(Alternativa si deseas arrancar `lk2nd` por defecto: usa `out/lk2nd-sm-p350-odin-boot.tar` en **AP**).*
+  * Carga `prebuilt/lk2nd-sm-p350-odin-recovery.tar` en la casilla **AP** (desmarca *Auto Reboot* si deseas entrar directo a `lk2nd`).
+  * *(Alternativa si deseas arrancar `lk2nd` por defecto: usa `prebuilt/lk2nd-sm-p350-odin-boot.tar` en **AP**).*
 
 ### 1.2 Entrar al menú `lk2nd` Fastboot
 
@@ -54,8 +54,9 @@ Pon la SM-P350 en **Download Mode** (`Power + Vol- + Home`, luego `Vol+` para co
 Usa una tarjeta microSD dedicada (se borrará por completo):
 
 ```bash
-# En Linux (reemplaza /dev/sdX por tu lector microSD — ¡verifica con lsblk!)
-sudo dd if=out/sm-p350-esp-test.img of=/dev/sdX bs=4M status=progress conv=fsync
+# En Ubuntu/Linux (descomprime y graba; reemplaza /dev/sdX por tu lector microSD — ¡verifica con lsblk!)
+xz -dk prebuilt/sm-p350-esp-test.img.xz
+sudo dd if=prebuilt/sm-p350-esp-test.img of=/dev/sdX bs=4M status=progress conv=fsync
 ```
 
 Esta imagen GPT de 64 MB contiene una partición EFI FAT32 (`SMP350_ESP`) con:
@@ -68,7 +69,7 @@ Esta imagen GPT de 64 MB contiene una partición EFI FAT32 (`SMP350_ESP`) con:
 Con la microSD insertada en la SM-P350 (en modo `lk2nd` fastboot):
 
 ```bash
-fastboot boot out/uefi-sm-p350-up-debug.img
+fastboot boot prebuilt/uefi-sm-p350-up-debug.img
 ```
 
 ### 2.3 Lista de verificación en pantalla (criterios de éxito de Fase 2)
@@ -77,7 +78,7 @@ fastboot boot out/uefi-sm-p350-up-debug.img
 2. **Estabilidad TrustZone/TIMA:** La tablet **no se reinicia bruscamente** al activar la MMU ni al listar el mapa de memoria (confirma que `0x85500000`–`0x867FFFFF` quedó correctamente aislado como `HobOnlyNoCacheSetting` / `EfiReservedMemoryType`).
 3. **Ejecución de `SM_P350Diag.efi`:** Al ejecutarse automáticamente desde `fs0:\startup.nsh` (o desde el UEFI Shell escribiendo `fs0:\SM_P350Diag.efi`), revisa los 5 bloques del reporte:
    * **[1] Display / GOP & MDP5:** Verifica `768 x 1024`, `PixelBlueGreenRedReserved8BitPerColor`, base `0x83000000`, `MDSS_GDSCR` activo.
-   * **[2] Memory Map & TZ/TIMA Audit:** Verifica que **`0x85500000`–`0x867FFFFF` NO figure como `ConventionalMemory`** (debe decir `[PASS]`).
+   * **[2] Memory Map & TZ/TIMA Audit:** Verifica que **`0x85500000`–`0x867FFFFF` NO figure como `ConventionalMemory`** (debe decir `SAFE`).
    * **[3] ACPI 5.0 Tables:** Confirma `FACP` (268 B, Rev 5, HW-Reduced + Low-Power S0), `APIC` (UP: 1 GICC de 40 B), `GTDT`, `CSRT`, `DBG2`, `SPCR`, `DSDT`.
    * **[4] TLMM GPIO & Keys:** Verifica lectura de botones `Vol+` (GPIO 107), `Home` (GPIO 109), `Hall` (GPIO 52) y `SD_CD` (GPIO 38).
    * **[5] Storage / ESP:** Confirma enumeración de `sdhc_2` (microSD) y acceso FAT32 a `fs0:`.
@@ -107,7 +108,7 @@ fastboot boot out/uefi-sm-p350-up-debug.img
      --wim ./install_win81rt_arm.wim \
      --wim-index 1 \
      --hal-dir ./extracted_apq8016/hal_ext \
-     --diag-efi ./out/SM_P350Diag.efi
+     --diag-efi ./prebuilt/SM_P350Diag.efi
    ```
    > **Nota sobre BCD en Ubuntu:** El script realiza todo el particionado GPT, despliegue NTFS del WIM, inyección HAL y copia de `bootmgfw.efi`/`bootarm.efi`. Al finalizar te muestra los comandos exactos de `bcdboot`/`bcdedit` (para crear `\EFI\Microsoft\Boot\BCD` usando una VM ligera de Windows/WinPE en Ubuntu o un PC con Windows).
 
@@ -155,7 +156,7 @@ Verifica que `.\extracted_apq8016\hal_ext\` contenga como mínimo:
     -WimIndex 1 `
     -HalDir .\extracted_apq8016\hal_ext `
     -DriversDir .\extracted_apq8016\drivers `
-    -DiagEfi .\out\SM_P350Diag.efi
+    -DiagEfi .\prebuilt\SM_P350Diag.efi
 ```
 
 *(Agrega `-EnableSerialDebug` si tienes cableado UART2 `0x078B0000` a 1.8 V para depuración WinDbg).*
@@ -170,7 +171,7 @@ El script crea automáticamente:
 1. Inserta la microSD preparada en la SM-P350.
 2. Arranca primero en modo **UP DEBUG**:
    ```bash
-   fastboot boot out/uefi-sm-p350-up-debug.img
+   fastboot boot prebuilt/uefi-sm-p350-up-debug.img
    ```
 3. Deja que `startup.nsh` ejecute `SM_P350Diag.efi` y luego lance `\EFI\Microsoft\Boot\bootmgfw.efi` (o ejecútalo manualmente desde el UEFI Shell).
 4. Una vez estable en UP, prueba `uefi-sm-p350-up-release.img` y posteriormente el perfil **4-Core SMP** (`uefi-sm-p350-smp-release.img` + entrada BCD 4-Core SMP).
