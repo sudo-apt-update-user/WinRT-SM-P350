@@ -472,19 +472,37 @@ def main() -> int:
         annotations.update(helpers)
         annotations.update(str_vas)
 
-        reg_refs = scan_reg_helper_calls(raw, pe, helpers, {0x0E, 0x29, 0x2C, 0x2F, 0x30, 0x34, 0x38, 0xFC})
-
         objdump = find_arm_objdump()
         report: list[str] = []
-        report.append(f"=== [1] Key SDHCI Register Helper Calls (objdump={objdump}) ===")
-        for va, ro, desc in reg_refs:
-            fb, fe = find_enclosing_func(pe, va)
-            report.append(f"  [REG] 0x{va:08x} (func 0x{fb:08x}..0x{fe:08x}) -> {desc}")
+
+        # 0. Dump SdhcSupportFns vtable at 0x00034278
+        report.append("=== [1] SdhcSupportFns vtable @ 0x00034278 ===")
+        vtable_funcs: list[tuple[int, int]] = []
+        read_u32 = pe["read_u32_va"]
+        non_func_streak = 0
+        for idx in range(56):
+            off_b = idx * 4
+            val = read_u32(0x00034278 + off_b)
+            if val is None:
+                break
+            if (val & 1) and ((val & ~1) in func_starts):
+                fb, fe = find_enclosing_func(pe, val)
+                report.append(f"  vtable[+0x{off_b:02x}] = 0x{fb:08x}..0x{fe:08x}")
+                vtable_funcs.append((off_b, fb))
+                non_func_streak = 0
+            elif val == 0:
+                report.append(f"  vtable[+0x{off_b:02x}] = NULL")
+                non_func_streak = 0
+            else:
+                report.append(f"  vtable[+0x{off_b:02x}] = 0x{val:08x} (non-func)")
+                non_func_streak += 1
+                if idx > 8 and non_func_streak >= 2:
+                    break
 
         if objdump:
             dumped_ranges: set[tuple[int, int]] = set()
 
-            def dump_exact(label: str, s_va: int, e_va: int, max_lines: int = 450) -> list[int]:
+            def dump_exact(label: str, s_va: int, e_va: int, max_lines: int = 300) -> list[int]:
                 key = (s_va & ~1, e_va)
                 if key in dumped_ranges:
                     return []
@@ -494,31 +512,34 @@ def main() -> int:
                 report.extend(lines)
                 return refs
 
-            def dump_func(label: str, va: int, max_lines: int = 300) -> list[int]:
+            def dump_func(label: str, va: int, max_lines: int = 240) -> list[int]:
                 fb, fe = find_enclosing_func(pe, va)
                 return dump_exact(f"{label} (hit 0x{va:08x})", fb, fe, max_lines=max_lines)
 
-            # 1. Second half of SdbusStartDevice (0x3914c..0x39b8c) where IoConnectInterruptEx is called!
-            start_refs = dump_exact("SdbusStartDevice_Part2 (IoConnectInterruptEx)", 0x0003914C, 0x00039B8C, max_lines=600)
+            # 1. SdbusInterruptCore (0x11de0) — called directly from DIRQL ISR 0x11d40!
+            dump_func("SdbusInterruptCore (called by DIRQL ISR 0x11d40)", 0x00011DE0, max_lines=220)
 
-            # 2. Auto-dump ALL functions whose pointers are loaded in SdbusStartDevice_Part2 (includes ISR & DPC!)
-            for fva in sorted(set(start_refs)):
-                dump_func("FROM_SdbusStartDevice", fva, max_lines=260)
+            # 2. SdbusPassiveIsrCore (0x11a74) — called by passive ISR 0x119a8
+            dump_func("SdbusPassiveIsrCore (0x11a74)", 0x00011A74, max_lines=160)
 
-            # 3. Also dump any function calling SdhcReadReg16(+0x30) / SdhcWriteReg16(+0x38/+0x0E) / SdhcWriteReg8(+0x29)
-            for va, ro, desc in reg_refs:
-                if ro in (0x0E, 0x29, 0x38, 0xFC):
-                    dump_func(desc, va, max_lines=220)
+            # 3. SdbusStartDevice Part 3 (0x3978a..0x39b8c) — after IoConnectInterruptEx!
+            dump_exact("SdbusStartDevice_Part3 (Post-IoConnectInterruptEx)", 0x0003978A, 0x00039B8C, max_lines=320)
 
-            # 4. SdhcIsCardInserted (enclosing 0x1b598) & SdhcResetHost CompatType==10 tail (0x18740..0x187ce)
-            dump_func("SdhcIsCardInserted", 0x0001B598, max_lines=120)
-            dump_exact("SdhcResetHost_Tail_Compat10", 0x00018740, 0x000187CE, max_lines=80)
+            # 4. 0x1a754 (called right before registry parser in SdbusStartDevice — ACPI _RMV / NonremovableDevice!)
+            dump_func("SdbusInitFromAcpi (0x1a754)", 0x0001A754, max_lines=220)
 
-            # 5. Rest of registry parser (OverrideFlags / DisablePolling / EnablePollCmdResponse)
-            dump_exact("RegParser_Part2 (OverrideFlags/DisablePolling)", 0x000387FA, 0x00038ACA, max_lines=260)
+            # 5. SdhcResetHost CompatType=10 + OverrideFlags&0x200000 cold block (0x2116a..0x2127a)
+            dump_exact("SdhcResetHost_Cold_Compat10", 0x0002116A, 0x0002127A, max_lines=140)
 
-            # 6. SdhcInitializeCapabilities tail (0x2b6f0..0x2b820)
-            dump_exact("SdhcInitCaps_Mid", 0x0002B6F0, 0x0002B820, max_lines=120)
+            # 6. SdbusDpcCore (0x15148)
+            dump_func("SdbusDpcCore (0x15148)", 0x00015148, max_lines=180)
+
+            # 7. Register accessor helper sanity check (SdhcReadReg16)
+            dump_func("SdhcReadReg16 (0x17c60)", 0x00017C60, max_lines=60)
+
+            # 8. Dump ALL SdhcSupportFns vtable methods (compact cap per method)
+            for off_b, fva in vtable_funcs:
+                dump_func(f"SdhcVtable[+0x{off_b:02x}]", fva, max_lines=160)
 
         text_out = "\n".join(report) + "\n"
         if args.out:
