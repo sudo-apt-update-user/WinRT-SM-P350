@@ -19,6 +19,7 @@
 [LibraryClasses]
   BaseLib
   BaseMemoryLib
+  CacheMaintenanceLib
   DevicePathLib
   IoLib
   MemoryAllocationLib

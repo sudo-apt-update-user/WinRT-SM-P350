@@ -41,9 +41,13 @@
 #define SDCC_MCI_STATUS2                           0x6C
 #define SDCC_MCI_STATUS2_MCI_ACT                   BIT(0)
 
-/* SDHCI Capabilities0 Slot Type bits [31:30] */
+/* SDHCI Capabilities0 Slot Type bits [31:30] and feature masks */
 #define SDHCI_SLOT_TYPE_MASK                       (3U << 30)
 #define SDHCI_SLOT_TYPE_EMBEDDED                   (1U << 30)
+#define SDHCI_CAPS1_ASYNC_INT_MASK                 BIT(29)
+#define SDHCI_CAPS1_64BIT_MASK                     BIT(28)
+#define SDHCI_CAPS1_SDMA_MASK                      BIT(22)
+#define SDHCI_CAPS1_HS_MASK                        BIT(21)
 
 /* DLL & CDC registers
  * DLL: Delay Line

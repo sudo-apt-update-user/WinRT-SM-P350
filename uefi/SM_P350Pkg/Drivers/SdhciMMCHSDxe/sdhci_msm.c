@@ -900,15 +900,20 @@ void sdhci_mode_disable(struct sdhci_host *host)
 
 /*
  * Hand off Qualcomm SDCC4 (APQ8016/MSM8916) to Windows inbox sdbus.sys (PNP0D40)
- * in clean generic SDHCI power-on state matching U-Boot drivers/mmc/msm_sdhci.c:
+ * in clean generic SDHCI state based on live SM-P350 hardware X-ray telemetry:
  *   - Do NOT put the eMMC into CMD5 sleep (inbox sdbus.sys cannot wake it).
- *   - Mask PWRCTL IRQ in GIC & disable SDCC_HC_PWRCTL_MASK_REG (0x0) so generic
- *     SDHCI writes to RESET_ALL / POWER_CONTROL / HOST_CONTROL2 never stall
- *     waiting for a Qualcomm PWRCTL_CTL handshake that Windows never performs.
- *   - Perform SDCC_MCI_POWER_SW_RST (bounded polls) and re-enable pure SDHCI
- *     mode (SDCC_MCI_HC_MODE = 1, FF_CLK_SW_RST_DIS = 0) with GCC clocks ON.
- *   - Clear any post-reset PWRCTL status and restore VENDOR_SPECIFIC_CAPABILITIES0
- *     with 3.0V + 1.8V + 8-bit + Embedded Slot (for slot 1).
+ *   - Mask PWRCTL IRQ in GIC & disable SDCC_HC_PWRCTL_MASK_REG (0x0).
+ *   - Issue SDHCI_RESET_ALL (proven to complete in ~100 us on SM-P350) and clear
+ *     any pending PWRCTL status while keeping VSPEC=0x00000A1C & HC_MODE=1.
+ *   - Override SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0 (0x11C):
+ *       * Set Slot Type = Embedded (01b), 3.0V (proven PWR=0x0D), 8-bit.
+ *       * Clear 1.8V (BIT 26) so inbox sdbus.sys does NOT attempt 1.8V IO_SIG
+ *         switching or HS200/SDR104/DDR52 generic SDHCI tuning (CAPS2=0x8007
+ *         has no standard tuning engine on Qualcomm SDCC4).
+ *       * Clear 64-bit System Bus (BIT 28) & Async Int (BIT 29) so sdbus.sys
+ *         uses 32-bit descriptors on ARM32; set Max Block Length = 512B.
+ *       * When built with SM_P350_SDC_PIO_SAFE, also clear ADMA2/SDMA/HS to
+ *         force pure CPU PIO at Default Speed (25 MHz).
  */
 void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 {
@@ -939,39 +944,28 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 	REG_WRITE16(host, 0xFFFF, SDHCI_ERR_INT_STS_REG);
 	MemoryFence();
 
-	/* 3. Acknowledge any pending PWRCTL status prior to core reset */
+	/* 3. Acknowledge any pending PWRCTL status prior to SDHCI reset */
 	sdhci_clear_power_ctrl_irq(msm);
 
-	/* 4. U-Boot msm_sdc_mci_init() sequence: reset SDCC4 core & enable HC mode */
-	writel(readl(pwrctl_base + SDCC_MCI_POWER) | SDCC_MCI_POWER_SW_RST,
-		   pwrctl_base + SDCC_MCI_POWER);
-	MemoryFence();
-
-	/* Wait for MCI_ACT to clear (bounded 10 ms) */
-	for (timeout = 1000; timeout > 0; timeout--) {
-		if (!(readl(pwrctl_base + SDCC_MCI_STATUS2) & SDCC_MCI_STATUS2_MCI_ACT))
-			break;
-		MicroSecondDelay(10);
-	}
-
-	/* Wait for SW_RST self-clear (min 40 us, bounded 10 ms) */
-	for (timeout = 1000; timeout > 0; timeout--) {
-		if (!(readl(pwrctl_base + SDCC_MCI_POWER) & SDCC_MCI_POWER_SW_RST))
-			break;
-		MicroSecondDelay(10);
-	}
-
-	/* Enable pure SDHCI host-controller mode (HC_MODE_EN = 1, FF_CLK_SW_RST_DIS = 0) */
+	/* 4. Ensure pure SDHCI host-controller mode and issue SDHCI_RESET_ALL */
 	writel(SDHCI_HC_MODE_EN, pwrctl_base + SDCC_MCI_HC_MODE);
 	MemoryFence();
 
-	/* 5. Keep PWRCTL masked and clear any BUS_OFF latched by SW_RST */
+	REG_WRITE8(host, SDHCI_SOFT_RESET, SDHCI_RESET_REG);
+	MemoryFence();
+	for (timeout = 1000; timeout > 0; timeout--) {
+		if (!(REG_READ8(host, SDHCI_RESET_REG) & SDHCI_SOFT_RESET))
+			break;
+		MicroSecondDelay(10);
+	}
+
+	/* 5. Keep PWRCTL masked and clear any BUS_OFF latched by RESET_ALL */
 	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
 	sdhci_clear_power_ctrl_irq(msm);
 	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
 	MemoryFence();
 
-	/* 6. Re-populate SDHCI capabilities (cleared by SW_RST) for generic sdbus.sys */
+	/* 6. Program safe SDHCI CAPS1 via SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0 */
 	version = readl(pwrctl_base + MCI_VERSION);
 	major = (version & CORE_VERSION_MAJOR_MASK) >> CORE_VERSION_MAJOR_SHIFT;
 	minor = (version & CORE_VERSION_MINOR_MASK);
@@ -979,10 +973,22 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 	if (major >= 1 && minor != 0x11 && minor != 0x12) {
 		caps = REG_READ32(host, SDHCI_CAPS_REG1);
 		if (msm->slot == 0x1) {
-			caps &= ~SDHCI_SLOT_TYPE_MASK;
-			caps |= SDHCI_SLOT_TYPE_EMBEDDED;
-			caps |= SDHCI_1_8_VOL_MASK | SDHCI_3_0_VOL_MASK | SDHCI_8BIT_WIDTH_MASK;
+			caps &= ~(SDHCI_SLOT_TYPE_MASK |
+			          SDHCI_CAPS1_ASYNC_INT_MASK |
+			          SDHCI_CAPS1_64BIT_MASK |
+			          SDHCI_1_8_VOL_MASK |
+			          SDHCI_3_3_VOL_MASK |
+			          SDHCI_BLK_LEN_MASK);
+			caps |= SDHCI_SLOT_TYPE_EMBEDDED |
+			        SDHCI_3_0_VOL_MASK |
+			        SDHCI_8BIT_WIDTH_MASK;
+#ifdef SM_P350_SDC_PIO_SAFE
+			caps &= ~(SDHCI_BLK_ADMA_MASK |
+			          SDHCI_CAPS1_SDMA_MASK |
+			          SDHCI_CAPS1_HS_MASK);
+#endif
 		} else {
+			caps &= ~(SDHCI_CAPS1_64BIT_MASK | SDHCI_1_8_VOL_MASK);
 			caps |= SDHCI_3_0_VOL_MASK;
 		}
 		REG_WRITE32(host, caps, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0);
@@ -997,4 +1003,5 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 	REG_WRITE16(host, 0xFFFF, SDHCI_ERR_INT_STS_REG);
 	MemoryFence();
 }
+
 
