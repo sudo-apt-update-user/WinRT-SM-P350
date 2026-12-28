@@ -903,6 +903,913 @@ RunSdc1XrayDiag (
   Print (L"[7] TOTAL GIC155 IRQs=%u  (Foto -> Power+Vol- para reiniciar)\n", mIrq155Count);
 }
 
+/* =========================================================================
+ * Read-Only NTFS MFT Forensic Bootlog Inspector (userdata partition)
+ * Inspects $Volume dirty flag, ntoskrnl.exe/sdbus.sys sanity, bootstat.dat,
+ * *.dmp crash dumps, and tails C:\Windows\ntbtlog.txt / setupact.log /
+ * setuperr.log directly on screen via UEFI EFI_BLOCK_IO_PROTOCOL.
+ * ========================================================================= */
+
+#define NTFS_MAX_RUNS          64U
+#define NTFS_SCAN_CHUNK_BYTES  (64U * 1024U)
+#define NTFS_MAX_MFT_SCAN      200000U
+#define NTFS_TAIL_READ_BYTES   4096U
+#define NTFS_MAX_TAIL_LINES    22U
+#define NTFS_MAX_LINE_CHARS    88U
+
+typedef struct {
+  UINT64  Lcn;
+  UINT64  ClusterCount;
+  BOOLEAN IsSparse;
+} NTFS_DATA_RUN;
+
+typedef struct {
+  BOOLEAN Found;
+  UINT64  DataSize;
+  UINT64  ModTime;
+  UINT32  MftIndex;
+  UINT8   Record[4096];
+} NTFS_FOUND_FILE;
+
+STATIC
+UINT16
+ReadLe16 (
+  IN CONST UINT8 *P
+  )
+{
+  return (UINT16)((UINT16)P[0] | ((UINT16)P[1] << 8));
+}
+
+STATIC
+UINT32
+ReadLe32 (
+  IN CONST UINT8 *P
+  )
+{
+  return (UINT32)P[0] |
+         ((UINT32)P[1] << 8) |
+         ((UINT32)P[2] << 16) |
+         ((UINT32)P[3] << 24);
+}
+
+STATIC
+UINT64
+ReadLe64 (
+  IN CONST UINT8 *P
+  )
+{
+  UINT64 Lo = ReadLe32 (P);
+  UINT64 Hi = ReadLe32 (P + 4);
+  return Lo | LShiftU64 (Hi, 32);
+}
+
+STATIC
+BOOLEAN
+NtfsNameEq16 (
+  IN CONST UINT8  *Utf16Bytes,
+  IN UINTN        CharLen,
+  IN CONST CHAR16 *AsciiTarget
+  )
+{
+  UINTN i;
+  for (i = 0; i < CharLen; i++) {
+    CHAR16 C = (CHAR16)ReadLe16 (Utf16Bytes + i * 2);
+    CHAR16 T = AsciiTarget[i];
+    if (T == L'\0') {
+      return FALSE;
+    }
+    if (C >= L'A' && C <= L'Z') {
+      C = (CHAR16)(C + (L'a' - L'A'));
+    }
+    if (T >= L'A' && T <= L'Z') {
+      T = (CHAR16)(T + (L'a' - L'A'));
+    }
+    if (C != T) {
+      return FALSE;
+    }
+  }
+  return (AsciiTarget[CharLen] == L'\0');
+}
+
+STATIC
+BOOLEAN
+NtfsNameEndsWithDmp (
+  IN CONST UINT8 *Utf16Bytes,
+  IN UINTN       CharLen
+  )
+{
+  if (CharLen <= 4) {
+    return FALSE;
+  }
+  return NtfsNameEq16 (Utf16Bytes + (CharLen - 4) * 2, 4, L".dmp");
+}
+
+STATIC
+BOOLEAN
+ApplyNtfsUsaFixup (
+  IN OUT UINT8  *Rec,
+  IN     UINT32 RecSize
+  )
+{
+  UINT16 UsaOff;
+  UINT16 UsaCnt;
+  UINT16 s;
+
+  if (RecSize < 512 || RecSize > 4096) {
+    return FALSE;
+  }
+  if (Rec[0] != 'F' || Rec[1] != 'I' || Rec[2] != 'L' || Rec[3] != 'E') {
+    return FALSE;
+  }
+  UsaOff = ReadLe16 (Rec + 4);
+  UsaCnt = ReadLe16 (Rec + 6);
+  if (UsaCnt < 2 || (UINT32)UsaOff + (UINT32)UsaCnt * 2U > RecSize) {
+    return FALSE;
+  }
+  for (s = 1; s < UsaCnt; s++) {
+    UINT32 EndOff = (UINT32)s * 512U - 2U;
+    if (EndOff + 2U <= RecSize) {
+      Rec[EndOff]     = Rec[UsaOff + s * 2U];
+      Rec[EndOff + 1] = Rec[UsaOff + s * 2U + 1];
+    }
+  }
+  return TRUE;
+}
+
+STATIC
+UINTN
+DecodeNtfsDataRuns (
+  IN  CONST UINT8   *Ptr,
+  IN  UINTN         MaxLen,
+  OUT NTFS_DATA_RUN *Runs,
+  IN  UINTN         MaxRuns
+  )
+{
+  UINTN  Pos     = 0;
+  UINTN  Count   = 0;
+  INT64  CurLcn  = 0;
+
+  while (Pos < MaxLen && Count < MaxRuns) {
+    UINT8  Hdr      = Ptr[Pos++];
+    UINTN  LenBytes;
+    UINTN  OffBytes;
+    UINT64 RunLen   = 0;
+    UINT64 RawOff   = 0;
+    INT64  RelLcn   = 0;
+    UINTN  b;
+
+    if (Hdr == 0) {
+      break;
+    }
+    LenBytes = Hdr & 0x0FU;
+    OffBytes = (Hdr >> 4) & 0x0FU;
+    if (LenBytes == 0 || LenBytes > 8 || OffBytes > 8 || Pos + LenBytes + OffBytes > MaxLen) {
+      break;
+    }
+    for (b = 0; b < LenBytes; b++) {
+      RunLen |= LShiftU64 ((UINT64)Ptr[Pos++], b * 8);
+    }
+    for (b = 0; b < OffBytes; b++) {
+      RawOff |= LShiftU64 ((UINT64)Ptr[Pos++], b * 8);
+    }
+    if (OffBytes == 0) {
+      Runs[Count].Lcn          = 0;
+      Runs[Count].ClusterCount = RunLen;
+      Runs[Count].IsSparse     = TRUE;
+      Count++;
+    } else {
+      if (OffBytes < 8 && (RawOff & LShiftU64 (1ULL, OffBytes * 8 - 1)) != 0) {
+        RawOff |= ~(LShiftU64 (1ULL, OffBytes * 8) - 1ULL);
+      }
+      RelLcn = (INT64)RawOff;
+      CurLcn += RelLcn;
+      if (CurLcn < 0) {
+        break;
+      }
+      Runs[Count].Lcn          = (UINT64)CurLcn;
+      Runs[Count].ClusterCount = RunLen;
+      Runs[Count].IsSparse     = FALSE;
+      Count++;
+    }
+  }
+  return Count;
+}
+
+STATIC
+BOOLEAN
+GetNtfsUnnamedDataInfo (
+  IN  CONST UINT8 *Rec,
+  IN  UINT32      RecSize,
+  OUT UINT64      *OutSize,
+  OUT UINT32      *OutAttrOff
+  )
+{
+  UINT32 Off = ReadLe16 (Rec + 0x14);
+  while (Off + 16U <= RecSize) {
+    UINT32 Type = ReadLe32 (Rec + Off);
+    UINT32 Len  = ReadLe32 (Rec + Off + 4);
+    if (Type == 0xFFFFFFFFU || Len < 16U || Off + Len > RecSize) {
+      break;
+    }
+    if (Type == 0x80U && Rec[Off + 9] == 0) {
+      UINT8 NonRes = Rec[Off + 8];
+      if (NonRes == 0) {
+        if (Off + 24U <= RecSize) {
+          *OutSize    = ReadLe32 (Rec + Off + 0x10);
+          *OutAttrOff = Off;
+          return TRUE;
+        }
+      } else {
+        if (Off + 0x38U <= RecSize) {
+          *OutSize    = ReadLe64 (Rec + Off + 0x30);
+          *OutAttrOff = Off;
+          return TRUE;
+        }
+      }
+    }
+    Off += Len;
+  }
+  return FALSE;
+}
+
+STATIC
+UINT64
+GetNtfsModTime (
+  IN CONST UINT8 *Rec,
+  IN UINT32      RecSize
+  )
+{
+  UINT32 Off = ReadLe16 (Rec + 0x14);
+  while (Off + 16U <= RecSize) {
+    UINT32 Type = ReadLe32 (Rec + Off);
+    UINT32 Len  = ReadLe32 (Rec + Off + 4);
+    if (Type == 0xFFFFFFFFU || Len < 16U || Off + Len > RecSize) {
+      break;
+    }
+    if (Type == 0x10U && Rec[Off + 8] == 0) {
+      UINT32 ValOff = ReadLe16 (Rec + Off + 0x14);
+      UINT32 ValLen = ReadLe32 (Rec + Off + 0x10);
+      if (Off + ValOff + 16U <= RecSize && ValLen >= 16U) {
+        return ReadLe64 (Rec + Off + ValOff + 8U);
+      }
+    }
+    Off += Len;
+  }
+  return 0;
+}
+
+STATIC
+BOOLEAN
+ReadNtfsFileTail (
+  IN  EFI_BLOCK_IO_PROTOCOL *Blk,
+  IN  UINT64                PartStartLba,
+  IN  UINT64                PartNumLbas,
+  IN  UINT32                SecPerClust,
+  IN  CONST UINT8           *Rec,
+  IN  UINT32                RecSize,
+  OUT UINT8                 *OutBuf,
+  IN  UINT32                MaxTailBytes,
+  OUT UINT64                *OutFileSize,
+  OUT UINT32                *OutReadBytes
+  )
+{
+  UINT64        FileSize = 0;
+  UINT32        AttrOff  = 0;
+  UINT32        AttrLen;
+  UINT8         NonRes;
+  UINT64        TailStart;
+  UINT32        WantBytes;
+
+  *OutFileSize  = 0;
+  *OutReadBytes = 0;
+
+  if (!GetNtfsUnnamedDataInfo (Rec, RecSize, &FileSize, &AttrOff)) {
+    return FALSE;
+  }
+  *OutFileSize = FileSize;
+  if (FileSize == 0) {
+    return TRUE;
+  }
+
+  AttrLen   = ReadLe32 (Rec + AttrOff + 4);
+  NonRes    = Rec[AttrOff + 8];
+  WantBytes = (FileSize > (UINT64)MaxTailBytes) ? MaxTailBytes : (UINT32)FileSize;
+  TailStart = FileSize - (UINT64)WantBytes;
+
+  if (NonRes == 0) {
+    UINT32 ValOff = ReadLe16 (Rec + AttrOff + 0x14);
+    UINT32 ValLen = ReadLe32 (Rec + AttrOff + 0x10);
+    if (AttrOff + ValOff + ValLen > RecSize || TailStart + WantBytes > ValLen) {
+      return FALSE;
+    }
+    CopyMem (OutBuf, Rec + AttrOff + ValOff + (UINTN)TailStart, WantBytes);
+    *OutReadBytes = WantBytes;
+    return TRUE;
+  } else {
+    UINT32        RunOff      = ReadLe16 (Rec + AttrOff + 0x20);
+    NTFS_DATA_RUN Runs[NTFS_MAX_RUNS];
+    UINTN         RunCount;
+    UINTN         r;
+    UINT32        ClustBytes  = SecPerClust * 512U;
+    UINT8         *ClustBuf;
+    UINT64        VcnByte     = 0;
+    UINT32        Copied      = 0;
+
+    if (RunOff >= AttrLen || AttrOff + AttrLen > RecSize) {
+      return FALSE;
+    }
+    RunCount = DecodeNtfsDataRuns (Rec + AttrOff + RunOff, AttrLen - RunOff, Runs, NTFS_MAX_RUNS);
+    if (RunCount == 0) {
+      return FALSE;
+    }
+    ClustBuf = AllocateAlignedPages (EFI_SIZE_TO_PAGES (ClustBytes), 4096);
+    if (ClustBuf == NULL) {
+      return FALSE;
+    }
+
+    for (r = 0; r < RunCount && Copied < WantBytes; r++) {
+      UINT64 RunBytes = MultU64x32 (Runs[r].ClusterCount, ClustBytes);
+      UINT64 RunEnd   = VcnByte + RunBytes;
+      if (RunEnd > TailStart && VcnByte < FileSize) {
+        UINT64 c;
+        UINT64 FirstC = (TailStart > VcnByte) ? DivU64x32 (TailStart - VcnByte, ClustBytes) : 0;
+        for (c = FirstC; c < Runs[r].ClusterCount && Copied < WantBytes; c++) {
+          UINT64 ClustStartByte = VcnByte + MultU64x32 (c, ClustBytes);
+          UINT32 InOff          = (TailStart > ClustStartByte) ? (UINT32)(TailStart - ClustStartByte) : 0;
+          UINT32 Avail          = ClustBytes - InOff;
+          UINT32 Take           = MIN (Avail, WantBytes - Copied);
+
+          if (Runs[r].IsSparse) {
+            ZeroMem (OutBuf + Copied, Take);
+          } else {
+            UINT64 RelLba = MultU64x32 (Runs[r].Lcn + c, SecPerClust);
+            if (RelLba + SecPerClust > PartNumLbas) {
+              break;
+            }
+            if (EFI_ERROR (Blk->ReadBlocks (Blk, Blk->Media->MediaId, PartStartLba + RelLba, ClustBytes, ClustBuf))) {
+              break;
+            }
+            CopyMem (OutBuf + Copied, ClustBuf + InOff, Take);
+          }
+          Copied += Take;
+        }
+      }
+      VcnByte = RunEnd;
+    }
+
+    FreeAlignedPages (ClustBuf, EFI_SIZE_TO_PAGES (ClustBytes));
+    *OutReadBytes = Copied;
+    return (Copied > 0);
+  }
+}
+
+STATIC
+VOID
+PrintNtfsLogTailLines (
+  IN CONST CHAR16 *Label,
+  IN CONST UINT8  *Data,
+  IN UINT32       Len,
+  IN UINTN        MaxLines
+  )
+{
+  CHAR8   Lines[NTFS_MAX_TAIL_LINES][NTFS_MAX_LINE_CHARS + 1];
+  UINTN   LineCount = 0;
+  UINTN   LineIdx   = 0;
+  BOOLEAN IsUtf16   = FALSE;
+  UINT32  Pos       = 0;
+  CHAR8   Cur[NTFS_MAX_LINE_CHARS + 1];
+  UINTN   CurLen    = 0;
+  UINTN   i;
+
+  if (MaxLines > NTFS_MAX_TAIL_LINES) {
+    MaxLines = NTFS_MAX_TAIL_LINES;
+  }
+
+  if (Len >= 4) {
+    if (Data[0] == 0xFF && Data[1] == 0xFE) {
+      IsUtf16 = TRUE;
+      Pos = 2;
+    } else {
+      UINT32 OddZeros = 0;
+      UINT32 Samples  = MIN (Len / 2U, 128U);
+      for (i = 0; i < Samples; i++) {
+        if (Data[i * 2 + 1] == 0x00 && Data[i * 2] >= 0x09 && Data[i * 2] <= 0x7E) {
+          OddZeros++;
+        }
+      }
+      if (Samples >= 8 && OddZeros * 2U >= Samples) {
+        IsUtf16 = TRUE;
+        if ((Len & 1U) != 0) {
+          Pos = 1; /* keep even alignment to end */
+        }
+      }
+    }
+  }
+
+  while (Pos < Len) {
+    CHAR8 Ch;
+    if (IsUtf16) {
+      if (Pos + 1 >= Len) {
+        break;
+      }
+      Ch = (Data[Pos + 1] == 0) ? (CHAR8)Data[Pos] : '?';
+      Pos += 2;
+    } else {
+      Ch = (CHAR8)Data[Pos++];
+    }
+
+    if (Ch == '\r') {
+      continue;
+    }
+    if (Ch == '\n') {
+      while (CurLen > 0 && (Cur[CurLen - 1] == ' ' || Cur[CurLen - 1] == '\t')) {
+        CurLen--;
+      }
+      if (CurLen > 0) {
+        Cur[CurLen] = '\0';
+        CopyMem (Lines[LineIdx], Cur, CurLen + 1);
+        LineIdx = (LineIdx + 1) % MaxLines;
+        if (LineCount < MaxLines) {
+          LineCount++;
+        }
+        CurLen = 0;
+      }
+      continue;
+    }
+    if (Ch == '\t') {
+      Ch = ' ';
+    } else if ((UINT8)Ch < 0x20 || (UINT8)Ch > 0x7E) {
+      Ch = '.';
+    }
+    if (CurLen < NTFS_MAX_LINE_CHARS) {
+      Cur[CurLen++] = Ch;
+    }
+  }
+  if (CurLen > 0) {
+    Cur[CurLen] = '\0';
+    CopyMem (Lines[LineIdx], Cur, CurLen + 1);
+    LineIdx = (LineIdx + 1) % MaxLines;
+    if (LineCount < MaxLines) {
+      LineCount++;
+    }
+  }
+
+  Print (L"  [%s tail (%s, %u lines)]:\n", Label, IsUtf16 ? L"UTF16" : L"ASCII", (UINT32)LineCount);
+  for (i = 0; i < LineCount; i++) {
+    UINTN Slot = (LineCount < MaxLines) ? i : ((LineIdx + i) % MaxLines);
+    Print (L"  | %a\n", Lines[Slot]);
+  }
+}
+
+STATIC
+VOID
+InspectWindowsNtfsBootLogs (
+  VOID
+  )
+{
+  EFI_STATUS            Status;
+  UINTN                 HandleCount   = 0;
+  EFI_HANDLE            *Handles      = NULL;
+  EFI_BLOCK_IO_PROTOCOL *DiskBlk      = NULL;
+  UINT64                PartStartLba  = 0;
+  UINT64                PartNumLbas   = 0;
+  UINTN                 i;
+  UINT8                 *SecBuf       = NULL;
+  UINT8                 *ScanBuf      = NULL;
+  UINT8                 *TailBuf      = NULL;
+  UINT16                BytesPerSec;
+  UINT8                 SecPerClust;
+  UINT32                ClustBytes;
+  UINT64                MftStartClust;
+  INT8                  ClustPerMft;
+  UINT32                MftRecSize;
+  NTFS_DATA_RUN         MftRuns[NTFS_MAX_RUNS];
+  UINTN                 MftRunCount   = 0;
+  UINT64                MftDataSize   = 0;
+  UINT32                MftAttrOff    = 0;
+  UINT32                TotalMftRecs  = 0;
+  UINT32                ScannedRecs   = 0;
+  UINT32                InUseRecs     = 0;
+  UINT32                NtoskrnlCnt   = 0;
+  UINT64                NtoskrnlSize  = 0;
+  UINT32                SdbusCnt      = 0;
+  UINT64                SdbusSize     = 0;
+  UINT32                DmpCnt        = 0;
+  CHAR8                 LastDmp[32];
+  NTFS_FOUND_FILE       *Ntbtlog      = NULL;
+  NTFS_FOUND_FILE       *SetupAct     = NULL;
+  NTFS_FOUND_FILE       *SetupErr     = NULL;
+  BOOLEAN               BootstatFound = FALSE;
+  UINT64                BootstatSize  = 0;
+  UINT64                BootstatMod   = 0;
+
+  if (gST->ConOut != NULL) {
+    gST->ConOut->ClearScreen (gST->ConOut);
+  }
+  Print (L"=== SM-P350 WINDOWS NTFS BOOTLOG INSPECTOR (userdata) ===\n");
+  ZeroMem (LastDmp, sizeof (LastDmp));
+
+  /* 1. Locate physical eMMC BlockIo and GPT partition "userdata" */
+  Status = gBS->LocateHandleBuffer (ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &HandleCount, &Handles);
+  if (EFI_ERROR (Status) || HandleCount == 0) {
+    Print (L"[ERR] No BlockIo found (%r)\n", Status);
+    return;
+  }
+
+  for (i = 0; i < HandleCount && DiskBlk == NULL; i++) {
+    EFI_BLOCK_IO_PROTOCOL *Blk = NULL;
+    UINT32                BlkSize;
+    UINT8                 *HdrBuf;
+
+    Status = gBS->HandleProtocol (Handles[i], &gEfiBlockIoProtocolGuid, (VOID **)&Blk);
+    if (EFI_ERROR (Status) || Blk == NULL || Blk->Media == NULL || !Blk->Media->MediaPresent || Blk->Media->LogicalPartition) {
+      continue;
+    }
+    BlkSize = Blk->Media->BlockSize;
+    if (BlkSize != 512) {
+      continue;
+    }
+    HdrBuf = AllocateAlignedPages (1, 4096);
+    if (HdrBuf == NULL) {
+      continue;
+    }
+    if (!EFI_ERROR (Blk->ReadBlocks (Blk, Blk->Media->MediaId, 1, 512, HdrBuf))) {
+      EFI_PARTITION_TABLE_HEADER *Gpt = (EFI_PARTITION_TABLE_HEADER *)HdrBuf;
+      if (Gpt->Header.Signature == EFI_PTAB_HEADER_ID &&
+          Gpt->NumberOfPartitionEntries > 0 &&
+          Gpt->SizeOfPartitionEntry >= sizeof (EFI_PARTITION_ENTRY))
+      {
+        UINTN NumEnt    = MIN ((UINTN)Gpt->NumberOfPartitionEntries, 128U);
+        UINTN ReadBytes = ((NumEnt * Gpt->SizeOfPartitionEntry + 511U) / 512U) * 512U;
+        UINT8 *EntBuf   = AllocateAlignedPages (EFI_SIZE_TO_PAGES (ReadBytes), 4096);
+        if (EntBuf != NULL) {
+          if (!EFI_ERROR (Blk->ReadBlocks (Blk, Blk->Media->MediaId, Gpt->PartitionEntryLBA, ReadBytes, EntBuf))) {
+            UINTN e;
+            for (e = 0; e < NumEnt; e++) {
+              EFI_PARTITION_ENTRY *P = (EFI_PARTITION_ENTRY *)(EntBuf + e * Gpt->SizeOfPartitionEntry);
+              if (P->StartingLBA == 0 && P->EndingLBA == 0) {
+                continue;
+              }
+              if (CaseInsensitiveEq16 (P->PartitionName, L"userdata")) {
+                DiskBlk      = Blk;
+                PartStartLba = P->StartingLBA;
+                PartNumLbas  = (P->EndingLBA - P->StartingLBA) + 1ULL;
+                break;
+              }
+            }
+          }
+          FreeAlignedPages (EntBuf, EFI_SIZE_TO_PAGES (ReadBytes));
+        }
+      }
+    }
+    FreeAlignedPages (HdrBuf, 1);
+  }
+  FreePool (Handles);
+
+  if (DiskBlk == NULL) {
+    Print (L"[ERR] GPT partition 'userdata' not found!\n");
+    return;
+  }
+  Print (
+    L"[1] userdata: LBA=%lu (%lu MiB)\n",
+    PartStartLba, RShiftU64 (MultU64x32 (PartNumLbas, 512), 20)
+  );
+
+  /* 2. Read NTFS VBR */
+  SecBuf = AllocateAlignedPages (2, 4096); /* 8 KiB scratch */
+  if (SecBuf == NULL) {
+    Print (L"[ERR] Out of memory\n");
+    return;
+  }
+  Status = DiskBlk->ReadBlocks (DiskBlk, DiskBlk->Media->MediaId, PartStartLba, 512, SecBuf);
+  if (EFI_ERROR (Status)) {
+    Print (L"[ERR] Read VBR failed (%r)\n", Status);
+    FreeAlignedPages (SecBuf, 2);
+    return;
+  }
+  if (CompareMem (SecBuf + 3, "NTFS    ", 8) != 0) {
+    Print (L"[ERR] userdata is NOT NTFS! sig=%02x%02x%02x%02x\n", SecBuf[3], SecBuf[4], SecBuf[5], SecBuf[6]);
+    FreeAlignedPages (SecBuf, 2);
+    return;
+  }
+
+  BytesPerSec   = ReadLe16 (SecBuf + 0x0B);
+  SecPerClust   = SecBuf[0x0D];
+  MftStartClust = ReadLe64 (SecBuf + 0x30);
+  ClustPerMft   = (INT8)SecBuf[0x40];
+  ClustBytes    = (UINT32)BytesPerSec * (UINT32)SecPerClust;
+  MftRecSize    = (ClustPerMft < 0) ? (1U << (UINT32)(-ClustPerMft)) : ((UINT32)ClustPerMft * ClustBytes);
+
+  if (BytesPerSec != 512 || SecPerClust == 0 || ClustBytes > 65536U || (MftRecSize != 1024U && MftRecSize != 4096U)) {
+    Print (L"[ERR] Unsupported NTFS geom: bps=%u spc=%u mftRec=%u\n", BytesPerSec, SecPerClust, MftRecSize);
+    FreeAlignedPages (SecBuf, 2);
+    return;
+  }
+
+  /* 3. Read MFT Record 0 ($MFT) and Record 3 ($Volume) */
+  Status = DiskBlk->ReadBlocks (
+             DiskBlk, DiskBlk->Media->MediaId,
+             PartStartLba + MultU64x32 (MftStartClust, SecPerClust),
+             4096, SecBuf
+           );
+  if (EFI_ERROR (Status) || !ApplyNtfsUsaFixup (SecBuf, MftRecSize)) {
+    Print (L"[ERR] Failed to read/fixup $MFT rec 0 (%r)\n", Status);
+    FreeAlignedPages (SecBuf, 2);
+    return;
+  }
+
+  if (!GetNtfsUnnamedDataInfo (SecBuf, MftRecSize, &MftDataSize, &MftAttrOff) || SecBuf[MftAttrOff + 8] == 0) {
+    Print (L"[ERR] $MFT has no non-resident $DATA\n");
+    FreeAlignedPages (SecBuf, 2);
+    return;
+  }
+  {
+    UINT32 AttrLen = ReadLe32 (SecBuf + MftAttrOff + 4);
+    UINT32 RunOff  = ReadLe16 (SecBuf + MftAttrOff + 0x20);
+    if (RunOff < AttrLen && MftAttrOff + AttrLen <= MftRecSize) {
+      MftRunCount = DecodeNtfsDataRuns (SecBuf + MftAttrOff + RunOff, AttrLen - RunOff, MftRuns, NTFS_MAX_RUNS);
+    }
+  }
+  TotalMftRecs = (UINT32)DivU64x32 (MftDataSize, MftRecSize);
+  Print (
+    L"[2] NTFS: clus=%uB mftRec=%uB mftLcn=%lu recs=%u runs=%u\n",
+    ClustBytes, MftRecSize, MftStartClust, TotalMftRecs, (UINT32)MftRunCount
+  );
+
+  /* Inspect $Volume (MFT record 3, at byte offset 3 * MftRecSize inside run 0) */
+  if (MftRecSize == 1024U && ApplyNtfsUsaFixup (SecBuf + 3 * 1024U, 1024U)) {
+    UINT8  *VolRec   = SecBuf + 3 * 1024U;
+    UINT32 Off       = ReadLe16 (VolRec + 0x14);
+    UINT16 VolFlags  = 0;
+    UINT8  MajVer    = 0;
+    UINT8  MinVer    = 0;
+    BOOLEAN HasInfo  = FALSE;
+    CHAR8  Label[32];
+    ZeroMem (Label, sizeof (Label));
+
+    while (Off + 16U <= 1024U) {
+      UINT32 Type = ReadLe32 (VolRec + Off);
+      UINT32 Len  = ReadLe32 (VolRec + Off + 4);
+      if (Type == 0xFFFFFFFFU || Len < 16U || Off + Len > 1024U) {
+        break;
+      }
+      if (Type == 0x60U && VolRec[Off + 8] == 0) {
+        UINT32 ValOff = ReadLe16 (VolRec + Off + 0x14);
+        UINT32 ValLen = ReadLe32 (VolRec + Off + 0x10);
+        UINTN  Chars  = MIN (ValLen / 2U, sizeof (Label) - 1);
+        UINTN  k;
+        for (k = 0; k < Chars && Off + ValOff + k * 2 + 1 < 1024U; k++) {
+          UINT8 Ch = VolRec[Off + ValOff + k * 2];
+          Label[k] = (Ch >= 0x20 && Ch <= 0x7E) ? (CHAR8)Ch : '?';
+        }
+      } else if (Type == 0x70U && VolRec[Off + 8] == 0) {
+        UINT32 ValOff = ReadLe16 (VolRec + Off + 0x14);
+        UINT32 ValLen = ReadLe32 (VolRec + Off + 0x10);
+        if (ValLen >= 12U && Off + ValOff + 12U <= 1024U) {
+          MajVer   = VolRec[Off + ValOff + 8];
+          MinVer   = VolRec[Off + ValOff + 9];
+          VolFlags = ReadLe16 (VolRec + Off + ValOff + 10);
+          HasInfo  = TRUE;
+        }
+      }
+      Off += Len;
+    }
+    if (HasInfo) {
+      Print (
+        L"[3] $Volume: \"%a\" NTFS v%u.%u DIRTY=%s (flags=0x%04x)\n",
+        Label, MajVer, MinVer, (VolFlags & 1U) ? L"YES" : L"NO", VolFlags
+      );
+    }
+  }
+
+  /* 4. Scan $MFT for boot logs & sanity targets */
+  Ntbtlog  = AllocateZeroPool (sizeof (NTFS_FOUND_FILE));
+  SetupAct = AllocateZeroPool (sizeof (NTFS_FOUND_FILE));
+  SetupErr = AllocateZeroPool (sizeof (NTFS_FOUND_FILE));
+  ScanBuf  = AllocateAlignedPages (EFI_SIZE_TO_PAGES (NTFS_SCAN_CHUNK_BYTES), 4096);
+  TailBuf  = AllocateZeroPool (NTFS_TAIL_READ_BYTES);
+
+  if (Ntbtlog != NULL && SetupAct != NULL && SetupErr != NULL && ScanBuf != NULL && TailBuf != NULL) {
+    UINT32 MaxRecs = MIN (TotalMftRecs, NTFS_MAX_MFT_SCAN);
+    UINT32 ChunkClusts = NTFS_SCAN_CHUNK_BYTES / ClustBytes;
+    UINTN  r;
+
+    if (ChunkClusts == 0) {
+      ChunkClusts = 1;
+    }
+    Print (L"[4] Scanning $MFT (%u recs)... ", MaxRecs);
+
+    for (r = 0; r < MftRunCount && ScannedRecs < MaxRecs; r++) {
+      UINT64 ClustDone = 0;
+      if (MftRuns[r].IsSparse) {
+        UINT64 SkipRecs = DivU64x32 (MultU64x32 (MftRuns[r].ClusterCount, ClustBytes), MftRecSize);
+        ScannedRecs = (ScannedRecs + (UINT32)SkipRecs > MaxRecs) ? MaxRecs : (ScannedRecs + (UINT32)SkipRecs);
+        continue;
+      }
+      while (ClustDone < MftRuns[r].ClusterCount && ScannedRecs < MaxRecs) {
+        UINT64 RemClust  = MftRuns[r].ClusterCount - ClustDone;
+        UINT32 DoClust   = (RemClust > ChunkClusts) ? ChunkClusts : (UINT32)RemClust;
+        UINT32 ReadBytes = DoClust * ClustBytes;
+        UINT64 RelLba    = MultU64x32 (MftRuns[r].Lcn + ClustDone, SecPerClust);
+        UINT32 OffInBuf;
+
+        if (RelLba + MultU64x32 (DoClust, SecPerClust) > PartNumLbas) {
+          break;
+        }
+        Status = DiskBlk->ReadBlocks (DiskBlk, DiskBlk->Media->MediaId, PartStartLba + RelLba, ReadBytes, ScanBuf);
+        if (EFI_ERROR (Status)) {
+          Print (L"[read err %r] ", Status);
+          break;
+        }
+
+        for (OffInBuf = 0; OffInBuf + MftRecSize <= ReadBytes && ScannedRecs < MaxRecs; OffInBuf += MftRecSize, ScannedRecs++) {
+          UINT8  *Rec = ScanBuf + OffInBuf;
+          UINT16 Flags;
+          UINT32 AttrOff;
+
+          if (Rec[0] != 'F' || Rec[1] != 'I' || Rec[2] != 'L' || Rec[3] != 'E') {
+            continue;
+          }
+          Flags = ReadLe16 (Rec + 0x16);
+          if ((Flags & 0x0001U) == 0 || (Flags & 0x0002U) != 0) {
+            continue; /* unused or directory */
+          }
+          InUseRecs++;
+          if (!ApplyNtfsUsaFixup (Rec, MftRecSize)) {
+            continue;
+          }
+
+          AttrOff = ReadLe16 (Rec + 0x14);
+          while (AttrOff + 16U <= MftRecSize) {
+            UINT32 Type = ReadLe32 (Rec + AttrOff);
+            UINT32 Len  = ReadLe32 (Rec + AttrOff + 4);
+            if (Type == 0xFFFFFFFFU || Len < 16U || AttrOff + Len > MftRecSize) {
+              break;
+            }
+            if (Type == 0x30U && Rec[AttrOff + 8] == 0) {
+              UINT32 ValOff = ReadLe16 (Rec + AttrOff + 0x14);
+              UINT32 ValLen = ReadLe32 (Rec + AttrOff + 0x10);
+              if (ValLen >= 0x44U && AttrOff + ValOff + ValLen <= MftRecSize) {
+                CONST UINT8 *Fn     = Rec + AttrOff + ValOff;
+                UINTN       NameLen = Fn[0x40];
+                if (0x42U + NameLen * 2U <= ValLen) {
+                  CONST UINT8 *NamePtr = Fn + 0x42;
+                  UINT64      FSize    = 0;
+                  UINT32      DummyOff = 0;
+
+                  if (NtfsNameEq16 (NamePtr, NameLen, L"ntbtlog.txt")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    if (!Ntbtlog->Found || FSize >= Ntbtlog->DataSize) {
+                      Ntbtlog->Found    = TRUE;
+                      Ntbtlog->DataSize = FSize;
+                      Ntbtlog->ModTime  = GetNtfsModTime (Rec, MftRecSize);
+                      Ntbtlog->MftIndex = ScannedRecs;
+                      CopyMem (Ntbtlog->Record, Rec, MftRecSize);
+                    }
+                    break;
+                  } else if (NtfsNameEq16 (NamePtr, NameLen, L"setupact.log")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    if (!SetupAct->Found || FSize >= SetupAct->DataSize) {
+                      SetupAct->Found    = TRUE;
+                      SetupAct->DataSize = FSize;
+                      SetupAct->ModTime  = GetNtfsModTime (Rec, MftRecSize);
+                      SetupAct->MftIndex = ScannedRecs;
+                      CopyMem (SetupAct->Record, Rec, MftRecSize);
+                    }
+                    break;
+                  } else if (NtfsNameEq16 (NamePtr, NameLen, L"setuperr.log")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    if (!SetupErr->Found || FSize >= SetupErr->DataSize) {
+                      SetupErr->Found    = TRUE;
+                      SetupErr->DataSize = FSize;
+                      SetupErr->ModTime  = GetNtfsModTime (Rec, MftRecSize);
+                      SetupErr->MftIndex = ScannedRecs;
+                      CopyMem (SetupErr->Record, Rec, MftRecSize);
+                    }
+                    break;
+                  } else if (NtfsNameEq16 (NamePtr, NameLen, L"bootstat.dat")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    BootstatFound = TRUE;
+                    BootstatSize  = FSize;
+                    BootstatMod   = GetNtfsModTime (Rec, MftRecSize);
+                    break;
+                  } else if (NtfsNameEq16 (NamePtr, NameLen, L"ntoskrnl.exe")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    NtoskrnlCnt++;
+                    if (FSize > NtoskrnlSize) {
+                      NtoskrnlSize = FSize;
+                    }
+                    break;
+                  } else if (NtfsNameEq16 (NamePtr, NameLen, L"sdbus.sys")) {
+                    GetNtfsUnnamedDataInfo (Rec, MftRecSize, &FSize, &DummyOff);
+                    SdbusCnt++;
+                    if (FSize > SdbusSize) {
+                      SdbusSize = FSize;
+                    }
+                    break;
+                  } else if (NtfsNameEndsWithDmp (NamePtr, NameLen)) {
+                    UINTN k;
+                    UINTN Cpy = MIN (NameLen, sizeof (LastDmp) - 1);
+                    DmpCnt++;
+                    ZeroMem (LastDmp, sizeof (LastDmp));
+                    for (k = 0; k < Cpy; k++) {
+                      UINT8 Ch = NamePtr[k * 2];
+                      LastDmp[k] = (Ch >= 0x20 && Ch <= 0x7E) ? (CHAR8)Ch : '?';
+                    }
+                    break;
+                  }
+                }
+              }
+            }
+            AttrOff += Len;
+          }
+        }
+        ClustDone += DoClust;
+      }
+    }
+
+    Print (L"done (%u files).\n", InUseRecs);
+    Print (
+      L"[5] Sanity: ntoskrnl=%u(%luK) sdbus=%u(%luK) dmp=%u(%a)\n",
+      NtoskrnlCnt, RShiftU64 (NtoskrnlSize, 10),
+      SdbusCnt, RShiftU64 (SdbusSize, 10),
+      DmpCnt, (DmpCnt > 0) ? LastDmp : "none"
+    );
+    Print (
+      L"    bootstat.dat=%s(sz=%lu mod=%016lx)\n",
+      BootstatFound ? L"YES" : L"NO", BootstatSize, BootstatMod
+    );
+    Print (
+      L"[6] ntbtlog.txt=%s(sz=%lu) setupact=%s(sz=%lu) setuperr=%s(sz=%lu)\n",
+      Ntbtlog->Found ? L"FOUND" : L"NONE", Ntbtlog->DataSize,
+      SetupAct->Found ? L"FOUND" : L"NONE", SetupAct->DataSize,
+      SetupErr->Found ? L"FOUND" : L"NONE", SetupErr->DataSize
+    );
+
+    if (Ntbtlog->Found) {
+      UINT64 FSize = 0;
+      UINT32 RBytes = 0;
+      if (ReadNtfsFileTail (DiskBlk, PartStartLba, PartNumLbas, SecPerClust,
+                            Ntbtlog->Record, MftRecSize, TailBuf, NTFS_TAIL_READ_BYTES,
+                            &FSize, &RBytes) && RBytes > 0)
+      {
+        PrintNtfsLogTailLines (L"ntbtlog.txt", TailBuf, RBytes, 20U);
+      } else {
+        Print (L"  [WARN] ntbtlog.txt found (%luB) but tail read returned %uB\n", FSize, RBytes);
+      }
+    } else {
+      Print (L"  >>> VERDICT: ntbtlog.txt NOT FOUND (Windows did NOT mount C: yet!)\n");
+      if (SetupErr->Found && SetupErr->DataSize > 0) {
+        UINT64 FSize = 0;
+        UINT32 RBytes = 0;
+        if (ReadNtfsFileTail (DiskBlk, PartStartLba, PartNumLbas, SecPerClust,
+                              SetupErr->Record, MftRecSize, TailBuf, NTFS_TAIL_READ_BYTES,
+                              &FSize, &RBytes) && RBytes > 0)
+        {
+          PrintNtfsLogTailLines (L"setuperr.log", TailBuf, RBytes, 8U);
+        }
+      }
+      if (SetupAct->Found && SetupAct->DataSize > 0) {
+        UINT64 FSize = 0;
+        UINT32 RBytes = 0;
+        if (ReadNtfsFileTail (DiskBlk, PartStartLba, PartNumLbas, SecPerClust,
+                              SetupAct->Record, MftRecSize, TailBuf, NTFS_TAIL_READ_BYTES,
+                              &FSize, &RBytes) && RBytes > 0)
+        {
+          PrintNtfsLogTailLines (L"setupact.log", TailBuf, RBytes, 8U);
+        }
+      }
+    }
+  }
+
+  if (IsMmioMapped (APQ8016_SDC1_HC_BASE)) {
+    Print (
+      L"[7] SDC1 CAPS1=%08x CAPS2=%08x  (Foto -> Power+Vol- para reiniciar)\n",
+      MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U),
+      MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U)
+    );
+  } else {
+    Print (L"[7] Done (non-APQ8016 host).\n");
+  }
+
+  if (TailBuf != NULL) {
+    FreePool (TailBuf);
+  }
+  if (ScanBuf != NULL) {
+    FreeAlignedPages (ScanBuf, EFI_SIZE_TO_PAGES (NTFS_SCAN_CHUNK_BYTES));
+  }
+  if (SetupErr != NULL) {
+    FreePool (SetupErr);
+  }
+  if (SetupAct != NULL) {
+    FreePool (SetupAct);
+  }
+  if (Ntbtlog != NULL) {
+    FreePool (Ntbtlog);
+  }
+  FreeAlignedPages (SecBuf, 2);
+}
+
 EFI_STATUS
 EFIAPI
 UefiMain (
@@ -912,7 +1819,8 @@ UefiMain (
 {
   EFI_LOADED_IMAGE_PROTOCOL *LoadedImage = NULL;
   BOOLEAN                   ShouldPause  = FALSE;
-  BOOLEAN                   RunSdcXray   = FALSE;
+  BOOLEAN                   RunNtfsLog   = FALSE;
+  BOOLEAN                   RunSdcXrayHw = FALSE;
 
   if (!EFI_ERROR (gBS->HandleProtocol (ImageHandle, &gEfiLoadedImageProtocolGuid, (VOID **)&LoadedImage)) &&
       LoadedImage != NULL &&
@@ -922,13 +1830,24 @@ UefiMain (
     if (StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"pause") != NULL) {
       ShouldPause = TRUE;
     }
-    if (StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"sdc-xray") != NULL) {
-      RunSdcXray = TRUE;
+    if (StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"sdc-xray-hw") != NULL) {
+      RunSdcXrayHw = TRUE;
+    } else if (StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"sdc-xray") != NULL ||
+               StrStr ((CHAR16 *)LoadedImage->LoadOptions, L"ntfs-log") != NULL)
+    {
+      RunNtfsLog = TRUE;
     }
   }
 
-  if (RunSdcXray) {
+  if (RunSdcXrayHw) {
     RunSdc1XrayDiag ();
+    while (TRUE) {
+      MicroSecondDelay (100000);
+    }
+  }
+
+  if (RunNtfsLog) {
+    InspectWindowsNtfsBootLogs ();
     while (TRUE) {
       MicroSecondDelay (100000);
     }

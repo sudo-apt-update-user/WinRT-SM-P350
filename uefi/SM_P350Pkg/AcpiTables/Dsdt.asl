@@ -109,14 +109,14 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
 
         /* =====================================================================
          * SDHC1: Internal 16 GB eMMC (8-bit, Non-Removable)
-         * Matches verified Qualcomm Windows ARM32 DSDT: single 0x200 SDHCI
-         * register window (0x07824900) and single HC interrupt (GSIV 155 / 0x9B).
-         * Exposes _CID PNP0D40 so Windows 8.1 RT inbox sdbus.sys binds cleanly.
+         * Live SM-P350 X-ray v2 proved 0x07824900 + GIC155 works 100% as a
+         * generic SDHCI 3.0 host (RESET_ALL, PWR cycle, PIO & 32-bit ADMA2 LBA0).
+         * Expose pure _HID PNP0D40 (NOT QCOM2466) so inbox sdbus.inf binds the
+         * standard SDA SDHCI path instead of Qualcomm's QCOM2466 PEP profile.
          * ===================================================================== */
         Device (SDC1)
         {
-            Name (_HID, "QCOM2466")
-            Name (_CID, "PNP0D40")
+            Name (_HID, "PNP0D40")
             Name (_UID, 0)
             Method (_CRS, 0, NotSerialized)
             {
