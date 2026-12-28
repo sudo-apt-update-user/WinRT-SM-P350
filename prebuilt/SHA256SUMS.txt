@@ -1,5 +1,5 @@
 cb7570b74fc33c99afff38c799ac037fabec935fae376768513cc6ca1c8b5e85  uefi-sm-p350-diag-nosdc.img
-02316a97dc0ad6a3170b1c92ade7f74b11fa607d7a159ddc8b765d13eaa79fca  uefi-sm-p350-diag-sdc.img
+60c47022d239813ed6a3db7a270b05600a6de6bbfdc322fb1106388d232601ab  uefi-sm-p350-diag-sdc.img
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 f5eb439e376f91e5d1db00cef622aa111e754d8d0da500a677e4cb606b1938a2  uefi-sm-p350-smp-release.img
 3543e6c534b4a830e92baa5e477b3502d979550faab5ba3009f7dcaf14e3f0a5  uefi-sm-p350-up-debug.img
@@ -10,4 +10,4 @@ bcad51c8ad62e1494551a2f5f4230f2ec379f66a3c6b39b0a1970f0768915442  uefi-sm-p350-u
 5cbea01602ddc19cc5254e85e3faf37c9a0f84f03673f8c89d3e40d8cc5da290  uefi-sm-p350-smp-release-odin-boot.tar
 90ac58ea456a7422af74010a430932ab38ad4951db6c99b53a7fb195f37cc6d5  uefi-sm-p350-up-debug-odin-boot.tar
 22b8a0e688428a9d26ca0092bbb90c14aa62849bbde3f4dadc61a63fb91c633a  uefi-sm-p350-up-release-odin-boot.tar
-3638e29f365822e66425106476cc1bdd2561583819b7220d422ea03dedddb705  SM_P350Diag.efi
+48727a0c043aa057d74bdd7e8ff4de8683471431708c5997cfda8007e64887d6  SM_P350Diag.efi
