@@ -1750,6 +1750,7 @@ struct mmc_device *mmc_init(struct mmc_config_data *data)
 		DEBUG ((EFI_D_INFO | EFI_D_LOAD,"Failed detecting MMC/SDC @ slot%d\n", dev->config.slot));
 		dprintf(CRITICAL, "Failed detecting MMC/SDC @ slot%d\n",
 						  dev->config.slot);
+		sdhci_msm_exit_bs_prepare(&dev->host);
 		return NULL;
 	}
     DEBUG ((EFI_D_INFO | EFI_D_LOAD, "Done initialization of the card\n"));

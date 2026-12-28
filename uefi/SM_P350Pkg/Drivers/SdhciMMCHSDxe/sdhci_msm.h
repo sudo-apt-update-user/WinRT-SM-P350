@@ -35,8 +35,15 @@
 #define SDHCI_HC_WIDTH                             0x1
 
 #define SDCC_MCI_POWER                             0x0
+#define SDCC_MCI_POWER_SW_RST                      BIT(7)
 #define CORE_SW_RST_START                          0x7
 #define CORE_SW_RST_WIDTH                          0x1
+#define SDCC_MCI_STATUS2                           0x6C
+#define SDCC_MCI_STATUS2_MCI_ACT                   BIT(0)
+
+/* SDHCI Capabilities0 Slot Type bits [31:30] */
+#define SDHCI_SLOT_TYPE_MASK                       (3U << 30)
+#define SDHCI_SLOT_TYPE_EMBEDDED                   (1U << 30)
 
 /* DLL & CDC registers
  * DLL: Delay Line
@@ -145,4 +152,5 @@ void sdhci_mode_disable(struct sdhci_host *host);
 /* API: Toggle the bit for clock-data recovery */
 void sdhci_msm_toggle_cdr(struct sdhci_host *host, bool enable);
 void sdhci_msm_set_mci_clk(struct sdhci_host *host);
+void sdhci_msm_exit_bs_prepare(struct sdhci_host *host);
 #endif

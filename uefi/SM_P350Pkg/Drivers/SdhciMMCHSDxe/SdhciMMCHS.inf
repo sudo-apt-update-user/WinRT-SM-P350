@@ -53,6 +53,7 @@
   gQcomTokenSpaceGuid.PcdSdccHcPwrctlClearReg
   gQcomTokenSpaceGuid.PcdSdccHcPwrctlCtlReg
   gQcomTokenSpaceGuid.PcdMmcSdhciDdrCfgVal
+  gArmTokenSpaceGuid.PcdGicDistributorBase
 
 [Depex]
   TRUE

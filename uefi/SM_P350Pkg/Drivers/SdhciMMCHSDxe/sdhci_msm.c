@@ -30,6 +30,8 @@
 #include <Library/InterruptsLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/MallocLib.h>
+#include <Library/TimerLib.h>
+#include <Library/IoLib.h>
 #include <Chipset/mmc_sdhci.h>
 #include <Chipset/sdhci.h>
 #include "sdhci_msm.h"
@@ -73,31 +75,40 @@ static const uint32_t tuning_block_128[] = {
  * Function: sdhci int handler
  * Arg     : MSM specific data for sdhci
  * Return  : 0
- * Flow:   : 1. Read the power control mask register
- *           2. Check if bus is ON
- *           3. Write success to ack regiser
+ * Flow:   : 1. Read and clear the power control status register
+ *           2. Check BUS & IO switch status bits
+ *           3. Write success to ack register
  * Details : This is power control interrupt handler.
- *           Once we receive the interrupt, we will ack the power control
- *           register that we have successfully completed pmic transactions
+ *           Once we receive the interrupt, we clear status and ack the power
+ *           control register that we have successfully completed pmic transactions.
  */
 static enum handler_return sdhci_int_handler(struct sdhci_msm_data *data)
 {
-	uint32_t ack;
+	uint32_t ack = 0;
 	uint32_t status;
+	uint32_t retry = 10;
 
-	/*
-	 * Read the mask register to check if BUS & IO level
-	 * interrupts are enabled
-	 */
-	status = readl(data->pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
+	/* Read pending power control status and clear it cleanly */
+	status = readl(data->pwrctl_base + SDCC_HC_PWRCTL_STATUS_REG) & SDCC_HC_PWR_CTRL_INT;
+	if (status) {
+		writel(status, (data->pwrctl_base + SDCC_HC_PWRCTL_CLEAR_REG));
+		while ((status & readl(data->pwrctl_base + SDCC_HC_PWRCTL_STATUS_REG)) && retry--) {
+			writel(status, (data->pwrctl_base + SDCC_HC_PWRCTL_CLEAR_REG));
+			MicroSecondDelay(10);
+		}
+	}
 
 	if (status & (SDCC_HC_BUS_ON | SDCC_HC_BUS_OFF))
-		ack = SDCC_HC_BUS_ON_OFF_SUCC;
+		ack |= SDCC_HC_BUS_ON_OFF_SUCC;
 	if (status & (SDCC_HC_IO_SIG_LOW | SDCC_HC_IO_SIG_HIGH))
 		ack |= SDCC_HC_IO_SIG_SUCC;
 
+	if (!ack)
+		ack = SDCC_HC_BUS_ON_OFF_SUCC | SDCC_HC_IO_SIG_SUCC;
+
 	/* Write success to power control register */
 	writel(ack, (data->pwrctl_base + SDCC_HC_PWRCTL_CTL_REG));
+	MemoryFence();
 
 	if (data->sdhc_event != NULL) {
     	gBS->SignalEvent(data->sdhc_event);
@@ -110,33 +121,39 @@ static enum handler_return sdhci_int_handler(struct sdhci_msm_data *data)
  * Function: sdhci clear pending interrupts
  * Arg     : MSM specific data for sdhci
  * Return  : None
- * Flow:   : Clear pending interrupts
+ * Flow:   : Clear pending interrupts with bounded retry per Qualcomm SDCC4 erratum
  */
 static void sdhci_clear_power_ctrl_irq(struct sdhci_msm_data *data)
 {
-	uint32_t irq_ctl;
+	uint32_t irq_ctl = 0;
 	uint32_t irq_stat;
+	uint32_t retry = 10;
 
 	/*
 	 * Read the power control status register to know
 	 * the status of BUS & IO_HIGH_V
 	 */
-	irq_stat = readl(data->pwrctl_base + SDCC_HC_PWRCTL_STATUS_REG);
+	irq_stat = readl(data->pwrctl_base + SDCC_HC_PWRCTL_STATUS_REG) & SDCC_HC_PWR_CTRL_INT;
+	if (!irq_stat)
+		return;
 
-	/* Clear the power control status */
+	/* Clear the power control status (retry up to 10x in case reset races clear) */
 	writel(irq_stat, (data->pwrctl_base + SDCC_HC_PWRCTL_CLEAR_REG));
+	while ((irq_stat & readl(data->pwrctl_base + SDCC_HC_PWRCTL_STATUS_REG)) && retry--) {
+		writel(irq_stat, (data->pwrctl_base + SDCC_HC_PWRCTL_CLEAR_REG));
+		MicroSecondDelay(10);
+	}
 
 	/*
 	 * Handle the pending irq by ack'ing the bus & IO switch
 	 */
-	irq_ctl = readl(data->pwrctl_base + SDCC_HC_PWRCTL_CTL_REG);
-
 	if (irq_stat & (SDCC_HC_BUS_ON | SDCC_HC_BUS_OFF))
 		irq_ctl |= SDCC_HC_BUS_ON_OFF_SUCC;
 	if (irq_stat & (SDCC_HC_IO_SIG_LOW | SDCC_HC_IO_SIG_HIGH))
 		irq_ctl |= SDCC_HC_IO_SIG_SUCC;
 
 	writel(irq_ctl, (data->pwrctl_base + SDCC_HC_PWRCTL_CTL_REG));
+	MemoryFence();
 }
 
 /*
@@ -879,5 +896,105 @@ void sdhci_mode_disable(struct sdhci_host *host)
 {
 	/* Disable HC mode */
 	RMWREG32((host->msm_host->pwrctl_base + SDCC_MCI_HC_MODE), SDHCI_HC_START_BIT, SDHCI_HC_WIDTH, 0);
+}
+
+/*
+ * Hand off Qualcomm SDCC4 (APQ8016/MSM8916) to Windows inbox sdbus.sys (PNP0D40)
+ * in clean generic SDHCI power-on state matching U-Boot drivers/mmc/msm_sdhci.c:
+ *   - Do NOT put the eMMC into CMD5 sleep (inbox sdbus.sys cannot wake it).
+ *   - Mask PWRCTL IRQ in GIC & disable SDCC_HC_PWRCTL_MASK_REG (0x0) so generic
+ *     SDHCI writes to RESET_ALL / POWER_CONTROL / HOST_CONTROL2 never stall
+ *     waiting for a Qualcomm PWRCTL_CTL handshake that Windows never performs.
+ *   - Perform SDCC_MCI_POWER_SW_RST (bounded polls) and re-enable pure SDHCI
+ *     mode (SDCC_MCI_HC_MODE = 1, FF_CLK_SW_RST_DIS = 0) with GCC clocks ON.
+ *   - Clear any post-reset PWRCTL status and restore VENDOR_SPECIFIC_CAPABILITIES0
+ *     with 3.0V + 1.8V + 8-bit + Embedded Slot (for slot 1).
+ */
+void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
+{
+	struct sdhci_msm_data *msm;
+	uint32_t pwrctl_base;
+	uint32_t timeout;
+	uint32_t version;
+	uint32_t major;
+	uint32_t minor;
+	uint32_t caps;
+
+	if (host == NULL || host->msm_host == NULL)
+		return;
+
+	msm = host->msm_host;
+	pwrctl_base = msm->pwrctl_base;
+
+	/* 1. Stop UEFI-side PWRCTL interrupt delivery first */
+	mask_interrupt(msm->pwr_irq);
+	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
+
+	/* 2. Silence and clear all SDHCI normal/error interrupts */
+	REG_WRITE16(host, 0x0, SDHCI_NRML_INT_SIG_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_ERR_INT_SIG_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_NRML_INT_STS_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_ERR_INT_STS_EN_REG);
+	REG_WRITE16(host, 0xFFFF, SDHCI_NRML_INT_STS_REG);
+	REG_WRITE16(host, 0xFFFF, SDHCI_ERR_INT_STS_REG);
+	MemoryFence();
+
+	/* 3. Acknowledge any pending PWRCTL status prior to core reset */
+	sdhci_clear_power_ctrl_irq(msm);
+
+	/* 4. U-Boot msm_sdc_mci_init() sequence: reset SDCC4 core & enable HC mode */
+	writel(readl(pwrctl_base + SDCC_MCI_POWER) | SDCC_MCI_POWER_SW_RST,
+		   pwrctl_base + SDCC_MCI_POWER);
+	MemoryFence();
+
+	/* Wait for MCI_ACT to clear (bounded 10 ms) */
+	for (timeout = 1000; timeout > 0; timeout--) {
+		if (!(readl(pwrctl_base + SDCC_MCI_STATUS2) & SDCC_MCI_STATUS2_MCI_ACT))
+			break;
+		MicroSecondDelay(10);
+	}
+
+	/* Wait for SW_RST self-clear (min 40 us, bounded 10 ms) */
+	for (timeout = 1000; timeout > 0; timeout--) {
+		if (!(readl(pwrctl_base + SDCC_MCI_POWER) & SDCC_MCI_POWER_SW_RST))
+			break;
+		MicroSecondDelay(10);
+	}
+
+	/* Enable pure SDHCI host-controller mode (HC_MODE_EN = 1, FF_CLK_SW_RST_DIS = 0) */
+	writel(SDHCI_HC_MODE_EN, pwrctl_base + SDCC_MCI_HC_MODE);
+	MemoryFence();
+
+	/* 5. Keep PWRCTL masked and clear any BUS_OFF latched by SW_RST */
+	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
+	sdhci_clear_power_ctrl_irq(msm);
+	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
+	MemoryFence();
+
+	/* 6. Re-populate SDHCI capabilities (cleared by SW_RST) for generic sdbus.sys */
+	version = readl(pwrctl_base + MCI_VERSION);
+	major = (version & CORE_VERSION_MAJOR_MASK) >> CORE_VERSION_MAJOR_SHIFT;
+	minor = (version & CORE_VERSION_MINOR_MASK);
+
+	if (major >= 1 && minor != 0x11 && minor != 0x12) {
+		caps = REG_READ32(host, SDHCI_CAPS_REG1);
+		if (msm->slot == 0x1) {
+			caps &= ~SDHCI_SLOT_TYPE_MASK;
+			caps |= SDHCI_SLOT_TYPE_EMBEDDED;
+			caps |= SDHCI_1_8_VOL_MASK | SDHCI_3_0_VOL_MASK | SDHCI_8BIT_WIDTH_MASK;
+		} else {
+			caps |= SDHCI_3_0_VOL_MASK;
+		}
+		REG_WRITE32(host, caps, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0);
+	}
+
+	/* 7. Keep SDHCI interrupts disabled and cleared for OS handover */
+	REG_WRITE16(host, 0x0, SDHCI_NRML_INT_SIG_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_ERR_INT_SIG_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_NRML_INT_STS_EN_REG);
+	REG_WRITE16(host, 0x0, SDHCI_ERR_INT_STS_EN_REG);
+	REG_WRITE16(host, 0xFFFF, SDHCI_NRML_INT_STS_REG);
+	REG_WRITE16(host, 0xFFFF, SDHCI_ERR_INT_STS_REG);
+	MemoryFence();
 }
 

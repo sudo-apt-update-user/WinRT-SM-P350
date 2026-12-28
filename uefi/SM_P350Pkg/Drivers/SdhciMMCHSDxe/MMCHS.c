@@ -1,4 +1,6 @@
+#include <Library/IoLib.h>
 #include "MMCHS.h"
+#include "sdhci_msm.h"
 
 STATIC struct mmc_device* PlatformCallbackInitSlot (struct mmc_config_data *config)
 {
@@ -321,15 +323,51 @@ MMCHSFlushBlocks(IN EFI_BLOCK_IO_PROTOCOL *This)
 
 VOID EFIAPI MMCHSExitBsUninit(IN EFI_EVENT Event, IN VOID *Context)
 {
+  BIO_INSTANCE  *Instance;
+  UINTN          GicDistBase;
+  UINT32         NumIrq;
+  UINT32         i;
+
+  (VOID)Event;
+
   /*
    * IMPORTANT for Windows 8.1 RT (inbox sdbus.sys / PNP0D40):
-   * Do NOT call mmc_put_card_to_sleep() here! Putting the eMMC into CMD5 SLEEP
-   * state causes it to ignore CMD0/CMD1 until a hardware power-cycle or CMD5
-   * AWAKE, which Windows inbox sdbus.sys cannot perform without a PMIC driver
-   * -> causes infinite spinning dots during boot.
+   * 1. Do NOT call mmc_put_card_to_sleep() here! Leaving eMMC awake lets
+   *    inbox sdbus.sys reset it cleanly with CMD0/CMD1 without a PMIC driver.
+   * 2. Reset Qualcomm SDCC4 into clean PWRCTL-disabled generic SDHCI mode
+   *    (matching U-Boot msm_sdhci.c) so sdbus.sys writes to RESET_ALL /
+   *    POWER_CONTROL never deadlock waiting for a PWRCTL_CTL ack.
+   * 3. EarlyQGic.c sets all GICv2 SPIs (32..NumIrq) to Edge-Triggered
+   *    (GICD_ICFGR = 0xFFFFFFFF), which breaks Level-Triggered SPIs like
+   *    SDC1 GSIV 155. Disable SPIs, clear pending/active SPIs, and restore
+   *    SPI GICD_ICFGR to 0x00000000 (Level-Triggered) before OS handover.
    */
-  (VOID)Event;
-  (VOID)Context;
+  Instance = (BIO_INSTANCE *)Context;
+  if (Instance != NULL && Instance->MmcDev != NULL) {
+    sdhci_msm_exit_bs_prepare(&Instance->MmcDev->host);
+  }
+
+  GicDistBase = (UINTN)PcdGet64(PcdGicDistributorBase);
+  if (GicDistBase != 0) {
+    NumIrq = ((MmioRead32(GicDistBase + 0x004) & 0x1FU) + 1U) * 32U;
+    if (NumIrq > 1020U) {
+      NumIrq = 1020U;
+    }
+
+    /* Disable SPIs 32..NumIrq before modifying GICD_ICFGR (ARM GICv2 requirement) */
+    for (i = 32; i < NumIrq; i += 32) {
+      MmioWrite32(GicDistBase + 0x180 + (i / 32U) * 4U, 0xFFFFFFFFU);
+      MmioWrite32(GicDistBase + 0x280 + (i / 32U) * 4U, 0xFFFFFFFFU);
+      MmioWrite32(GicDistBase + 0x380 + (i / 32U) * 4U, 0xFFFFFFFFU);
+    }
+
+    /* Restore all SPIs 32..NumIrq to Level-Triggered (0b00) */
+    for (i = 32; i < NumIrq; i += 16) {
+      MmioWrite32(GicDistBase + 0xC00 + (i / 16U) * 4U, 0x00000000U);
+    }
+
+    MemoryFence();
+  }
 }
 
 EFI_STATUS
