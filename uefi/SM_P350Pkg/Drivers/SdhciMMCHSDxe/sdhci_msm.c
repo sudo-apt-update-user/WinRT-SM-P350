@@ -947,8 +947,8 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 	/* 3. Acknowledge any pending PWRCTL status prior to SDHCI reset */
 	sdhci_clear_power_ctrl_irq(msm);
 
-	/* 4. Ensure pure SDHCI host-controller mode and issue SDHCI_RESET_ALL */
-	writel(SDHCI_HC_MODE_EN, pwrctl_base + SDCC_MCI_HC_MODE);
+	/* 4. Ensure pure SDHCI host-controller mode (preserving FF_CLK_SW_RST_DIS) and issue SDHCI_RESET_ALL */
+	writel(SDHCI_HC_MODE_EN | (1U << FF_CLK_SW_RST_DIS_START), pwrctl_base + SDCC_MCI_HC_MODE);
 	MemoryFence();
 
 	REG_WRITE8(host, SDHCI_SOFT_RESET, SDHCI_RESET_REG);
@@ -977,10 +977,15 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			          SDHCI_CAPS1_ASYNC_INT_MASK |
 			          SDHCI_CAPS1_64BIT_MASK |
 			          SDHCI_1_8_VOL_MASK |
+			          SDHCI_3_0_VOL_MASK |
 			          SDHCI_3_3_VOL_MASK |
 			          SDHCI_BLK_LEN_MASK);
 			caps |= SDHCI_SLOT_TYPE_EMBEDDED |
+#ifdef SM_P350_SDC_CAPS_18V
+			        SDHCI_1_8_VOL_MASK |
+#else
 			        SDHCI_3_0_VOL_MASK |
+#endif
 			        SDHCI_8BIT_WIDTH_MASK;
 #ifdef SM_P350_SDC_PIO_SAFE
 			caps &= ~(SDHCI_BLK_ADMA_MASK |

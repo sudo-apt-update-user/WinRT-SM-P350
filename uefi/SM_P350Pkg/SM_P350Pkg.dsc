@@ -32,6 +32,12 @@
 !ifndef DIAG_NOSDC
   DEFINE DIAG_NOSDC              = 0
 !endif
+!ifndef SDC_HID_QCOM
+  DEFINE SDC_HID_QCOM            = 0
+!endif
+!ifndef SDC_CAPS_18V
+  DEFINE SDC_CAPS_18V            = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -53,9 +59,17 @@
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_PIO_SAFE=1
 !endif
+!if $(SDC_CAPS_18V) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_CAPS_18V=1
+!endif
 !if $(DIAG_NOSDC) == 1
 [BuildOptions]
   GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_DIAG_NOSDC=1
+!endif
+!if $(SDC_HID_QCOM) == 1
+[BuildOptions]
+  GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_SDC_HID_QCOM=1
 !endif
 
 

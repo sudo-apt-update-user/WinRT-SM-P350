@@ -68,11 +68,9 @@ VOID QGicDistConfig(UINT32 NumIrq)
 {
   UINT32 i;
 
-  /* Set each interrupt line to use N-N software model
-   * and edge sensitive, active high
-   */
+  /* Set all SPIs (32..NumIrq) to Level-Triggered, active high (0b00) per ARM GICv2 spec */
   for (i = 32; i < NumIrq; i += 16) {
-    MmioWrite32(GIC_DIST_CONFIG + i * 4 / 16, 0xffffffff);
+    MmioWrite32(GIC_DIST_CONFIG + i * 4 / 16, 0x00000000);
   }
 
   MmioWrite32(GIC_DIST_CONFIG + 4, 0xffffffff);

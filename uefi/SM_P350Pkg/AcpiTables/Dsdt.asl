@@ -116,7 +116,12 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
          * ===================================================================== */
         Device (SDC1)
         {
+#ifdef SM_P350_SDC_HID_QCOM
+            Name (_HID, "QCOM2466")
+            Name (_CID, "ACPIQCOM2466")
+#else
             Name (_HID, "PNP0D40")
+#endif
             Name (_UID, 0)
 #ifdef SM_P350_DIAG_NOSDC
             Method (_STA, 0, NotSerialized) { Return (0x00) }
