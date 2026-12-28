@@ -57,6 +57,8 @@ Opciones obligatorias:
 Opciones principales:
   --wim-index N           Índice dentro del WIM/ESD (por defecto: 1)
   --hal-dir DIR           Carpeta con HalExtQCTimer.dll y HalExtQCWdogTimer.dll
+  --drivers-dir DIR       Carpeta opcional con drivers Qualcomm (.sys/.inf/.cat)
+  --override-sdbus        Reemplazar sdbus.sys/sdstor.sys desde --drivers-dir
   --diag-efi RUTA         Ruta a SM_P350Diag.efi (se autodetecta en prebuilt/ o out/)
   --esp-part NOMBRE       Partición eMMC para ESP FAT32 (por defecto: cache)
   --win-part NOMBRE       Partición eMMC para Windows NTFS (por defecto: userdata)
@@ -75,11 +77,16 @@ EOF
   exit 1
 }
 
+DRIVERS_DIR=""
+OVERRIDE_SDBUS=0
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --source|--wim)   SOURCE_PATH="$2"; shift 2 ;;
     --wim-index)      WIM_INDEX="$2"; shift 2 ;;
     --hal-dir)        HAL_DIR="$2"; shift 2 ;;
+    --drivers-dir)    DRIVERS_DIR="$2"; shift 2 ;;
+    --override-sdbus) OVERRIDE_SDBUS=1; shift ;;
     --diag-efi)       DIAG_EFI="$2"; shift 2 ;;
     --esp-part)       ESP_PART="$2"; shift 2 ;;
     --win-part)       WIN_PART="$2"; shift 2 ;;
@@ -296,35 +303,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Resolver .iso -> sources/install.wim o sources/install.esd
-WIM_PATH="${SOURCE_PATH}"
-if [[ "${SOURCE_PATH,,}" == *.iso ]]; then
-  echo "==> [2/7] Montando ISO Windows 8.1 RT para localizar install.wim / install.esd..."
-  if mount -o loop,ro "${SOURCE_PATH}" "${MNT_ISO}" 2>/dev/null; then
-    FOUND_WIM="$(find "${MNT_ISO}" -maxdepth 3 -iname 'install.wim' -o -iname 'install.esd' | head -n1 || true)"
-    if [[ -n "${FOUND_WIM}" ]]; then
-      WIM_PATH="${FOUND_WIM}"
-      echo "  [+] Encontrado dentro de la ISO: ${WIM_PATH}"
-    else
-      echo "ERROR: La ISO no contiene sources/install.wim ni install.esd." >&2
-      exit 1
-    fi
-  elif command -v 7z >/dev/null 2>&1; then
-    echo "  [*] Mount loop falló; extrayendo sources/install.wim con 7z..."
-    7z e -y -o"${WORK_DIR}" "${SOURCE_PATH}" "sources/install.wim" "sources/install.esd" >/dev/null 2>&1 || true
-    WIM_PATH="$(find "${WORK_DIR}" -maxdepth 1 \( -iname 'install.wim' -o -iname 'install.esd' \) | head -n1 || true)"
-    [[ -n "${WIM_PATH}" ]] || { echo "ERROR: No se encontró install.wim/install.esd dentro de la ISO." >&2; exit 1; }
-  else
-    echo "ERROR: No se pudo montar la ISO y falta 7z." >&2
-    exit 1
-  fi
-else
-  echo "==> [2/7] Usando imagen WIM/ESD directa: ${WIM_PATH}"
-fi
-
 # Verificar espacio libre en disco Ubuntu antes de crear el archivo sparse
 FREE_KB="$(df -Pk "${WORK_DIR}" | awk 'NR==2{print $4}')"
-NEED_KB=$(( (WIN_BYTES / 1024) + (512 * 1024) ))
 if [[ "${FREE_KB}" -lt $((4 * 1024 * 1024)) ]]; then
   echo "ERROR: Poco espacio libre en ${WORK_DIR} (< 4 GiB libres). Libera espacio antes de continuar." >&2
   exit 1
@@ -336,84 +316,23 @@ ESP_IMG="${WORK_DIR}/esp-${ESP_PART}.img"
 ESP_SIMG="${WORK_DIR}/esp-${ESP_PART}.simg"
 rm -f "${WIN_RAW}" "${WIN_SIMG}" "${ESP_IMG}" "${ESP_SIMG}"
 
-echo "==> [3/7] Creando volumen NTFS (${WIN_MIB} MiB) y aplicando Windows 8.1 RT ARM32 (wimapply)..."
-truncate -s "${WIN_BYTES}" "${WIN_RAW}"
-mkfs.ntfs -F -f -L "WinRT_P350" "${WIN_RAW}" >/dev/null
-# wimapply directo al volumen NTFS preserva ACLs, enlaces simbólicos y reparse points de Windows
-WIM_APPLY_ARGS=()
-if [[ "${WIM_PATH,,}" == *.swm ]]; then
-  SWM_DIR="$(dirname "${WIM_PATH}")"
-  SWM_BASE="$(basename "${WIM_PATH}")"
-  SWM_PREFIX="${SWM_BASE%.[sS][wW][mM]}"
-  WIM_APPLY_ARGS+=( "--ref=${SWM_DIR}/${SWM_PREFIX}*.swm" "--ref=${SWM_DIR}/${SWM_PREFIX}*.SWM" )
-fi
-wimapply "${WIM_PATH}" "${WIM_INDEX}" "${WIN_RAW}" "${WIM_APPLY_ARGS[@]}"
+echo "==> [2-4/7] Aplicando install.wim + inyectando HAL/drivers Qualcomm y parcheando SYSTEM (deploy_winrt_image.py)..."
+DEPLOY_ARGS=(
+  --source "${SOURCE_PATH}"
+  --index "${WIM_INDEX}"
+  --raw-out "${WIN_RAW}"
+  --size-bytes "${WIN_BYTES}"
+  --repo-root "${ROOT_DIR}"
+)
+[[ -n "${HAL_DIR}" ]] && DEPLOY_ARGS+=( --hal-dir "${HAL_DIR}" )
+[[ -n "${DRIVERS_DIR}" ]] && DEPLOY_ARGS+=( --drivers-dir "${DRIVERS_DIR}" )
+[[ -d "${ROOT_DIR}/winrt-toolkit/inf-templates" ]] && DEPLOY_ARGS+=( --inf-templates "${ROOT_DIR}/winrt-toolkit/inf-templates" )
+[[ "${OVERRIDE_SDBUS}" -eq 1 ]] && DEPLOY_ARGS+=( --override-sdbus )
 
-echo "==> [4/7] Inyectando extensiones HAL Qualcomm y plantillas de drivers SM-P350..."
-mount -o loop -t ntfs-3g "${WIN_RAW}" "${MNT_WIN}" 2>/dev/null || mount -o loop "${WIN_RAW}" "${MNT_WIN}"
+python3 "${ROOT_DIR}/tools/deploy_winrt_image.py" "${DEPLOY_ARGS[@]}"
 
-SYS32="$(find "${MNT_WIN}" -maxdepth 2 -type d -ipath "${MNT_WIN}/windows/system32" | head -n1 || true)"
-[[ -n "${SYS32}" && -d "${SYS32}" ]] || { echo "ERROR: No se encontró Windows/System32 tras aplicar el WIM (¿índice correcto?)." >&2; exit 1; }
-
-if [[ -n "${HAL_DIR}" && -d "${HAL_DIR}" ]]; then
-  for req in HalExtQCTimer.dll HalExtQCWdogTimer.dll; do
-    FOUND_REQ="$(find "${HAL_DIR}" -maxdepth 2 -type f -iname "${req}" | head -n1 || true)"
-    if [[ -n "${FOUND_REQ}" && -f "${FOUND_REQ}" ]]; then
-      cp -f "${FOUND_REQ}" "${SYS32}/${req}"
-      echo "  [+] Inyectado $(basename "${FOUND_REQ}") -> Windows/System32/${req}"
-    else
-      echo "  [WARN] Falta ${req} en ${HAL_DIR} (requerido para evitar BSOD 0x5C en APQ8016)"
-    fi
-  done
-  shopt -s nullglob nocaseglob
-  for extra in "${HAL_DIR}"/HalExt*.dll "${HAL_DIR}"/hal_ext/HalExt*.dll; do
-    [[ -f "${extra}" ]] || continue
-    base="$(basename "${extra}")"
-    # Evitar duplicar HalExtQCTimer/HalExtQCWdogTimer con otra capitalización
-    if [[ "${base,,}" == "halextqctimer.dll" || "${base,,}" == "halextqcwdogtimer.dll" ]]; then
-      continue
-    fi
-    if [[ ! -f "${SYS32}/${base}" ]]; then
-      cp -f "${extra}" "${SYS32}/${base}"
-      echo "  [+] Inyectado extra ${base}"
-    fi
-  done
-  # Copiar drivers adicionales (.inf/.sys/.cat) si el usuario colocó archivos junto a hal_ext/
-  mkdir -p "${MNT_WIN}/SM_P350_Drivers"
-  for ext in inf sys cat dll; do
-    for f in "${HAL_DIR}"/*."${ext}"; do
-      [[ -f "${f}" ]] && cp -f "${f}" "${MNT_WIN}/SM_P350_Drivers/" 2>/dev/null || true
-    done
-  done
-  shopt -u nullglob nocaseglob
-else
-  echo "  [WARN] Sin --hal-dir (valor='${HAL_DIR}'): recuerda copiar HalExtQCTimer.dll y HalExtQCWdogTimer.dll en Windows/System32/."
-fi
-
-if [[ -d "${ROOT_DIR}/winrt-toolkit/inf-templates" ]]; then
-  mkdir -p "${MNT_WIN}/SM_P350_Drivers/inf-templates"
-  cp -rf "${ROOT_DIR}/winrt-toolkit/inf-templates/"* "${MNT_WIN}/SM_P350_Drivers/inf-templates/" 2>/dev/null || true
-fi
-
-# Parcheo offline del registro SYSTEM:
-#  - Activa DisplayParameters=1 (códigos hex exactos en BSOD)
-#  - Desactiva drivers OEM extranjeros (NVIDIA Tegra 4 / Surface 2) con Start=0/1
-#  - Si existe qcsdhc.sys (DragonBoard 410c / Lumia FFU), lo copia y registra como Start=0
-SYSTEM_HIVE="$(find "${SYS32}" -maxdepth 2 -type f -ipath "${SYS32}/config/system" | head -n1 || true)"
-if [[ -n "${SYSTEM_HIVE}" && -f "${SYSTEM_HIVE}" && -f "${ROOT_DIR}/tools/patch_winrt_system_hive.py" ]]; then
-  PATCH_ARGS=()
-  if [[ -n "${HAL_DIR}" && -d "${HAL_DIR}" ]]; then
-    QCSDHC_SRC="$(find "${HAL_DIR}" "$(dirname "${HAL_DIR}")" -maxdepth 4 -type f -iname "qcsdhc.sys" 2>/dev/null | head -n1 || true)"
-    if [[ -n "${QCSDHC_SRC}" && -f "${QCSDHC_SRC}" ]]; then
-      DRV_DIR="$(find "${SYS32}" -maxdepth 1 -type d -iname "drivers" | head -n1 || true)"
-      [[ -n "${DRV_DIR}" ]] || { DRV_DIR="${SYS32}/drivers"; mkdir -p "${DRV_DIR}"; }
-      cp -f "${QCSDHC_SRC}" "${DRV_DIR}/qcsdhc.sys"
-      echo "  [+] Inyectado qcsdhc.sys (DragonBoard 410c / Qualcomm SDHC) -> Windows/System32/drivers/qcsdhc.sys"
-      PATCH_ARGS+=( "--register-qcsdhc" )
-    fi
-  fi
-  python3 "${ROOT_DIR}/tools/patch_winrt_system_hive.py" "${SYSTEM_HIVE}" "${PATCH_ARGS[@]}" || true
-fi
+# Montar WIN_RAW en solo lectura para extraer bootmgfw.efi, Fonts y Resources hacia la ESP
+mount -o loop,ro -t ntfs-3g "${WIN_RAW}" "${MNT_WIN}" 2>/dev/null || mount -o loop,ro "${WIN_RAW}" "${MNT_WIN}"
 
 echo "==> [5/7] Construyendo volumen ESP FAT32 (${ESP_MIB} MiB) con bootmgfw.efi y BCD nativo..."
 truncate -s "${ESP_BYTES}" "${ESP_IMG}"
