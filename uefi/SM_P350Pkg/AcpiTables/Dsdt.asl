@@ -118,6 +118,9 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
         {
             Name (_HID, "PNP0D40")
             Name (_UID, 0)
+#ifdef SM_P350_DIAG_NOSDC
+            Method (_STA, 0, NotSerialized) { Return (0x00) }
+#endif
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()

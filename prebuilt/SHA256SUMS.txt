@@ -1,4 +1,4 @@
-582cbb46c539b81499e0e91e864a76edb2eb4474876c1a2a2cf70f5d4ea0c6b2  uefi-sm-p350-diag-nosdc.img
+cb7570b74fc33c99afff38c799ac037fabec935fae376768513cc6ca1c8b5e85  uefi-sm-p350-diag-nosdc.img
 02316a97dc0ad6a3170b1c92ade7f74b11fa607d7a159ddc8b765d13eaa79fca  uefi-sm-p350-diag-sdc.img
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 f5eb439e376f91e5d1db00cef622aa111e754d8d0da500a677e4cb606b1938a2  uefi-sm-p350-smp-release.img

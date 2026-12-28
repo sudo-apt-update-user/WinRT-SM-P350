@@ -29,6 +29,9 @@
 !ifndef SDC_PIO_SAFE
   DEFINE SDC_PIO_SAFE            = 0
 !endif
+!ifndef DIAG_NOSDC
+  DEFINE DIAG_NOSDC              = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -49,6 +52,10 @@
 !if $(SDC_PIO_SAFE) == 1
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_PIO_SAFE=1
+!endif
+!if $(DIAG_NOSDC) == 1
+[BuildOptions]
+  GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_DIAG_NOSDC=1
 !endif
 
 
