@@ -135,6 +135,7 @@
 #define HC_IO_PAD_PWR_SWITCH                      BIT(16)
 
 #define SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0     0x11C
+#define SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES1     0x120
 
 #define TCXO_FREQ                                 19200000
 

@@ -997,6 +997,13 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			caps |= SDHCI_3_0_VOL_MASK;
 		}
 		REG_WRITE32(host, caps, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES0);
+		/*
+		 * Clear CAPS2 (SDR50/SDR104/DDR50/Re-tuning) via VENDOR_SPECIFIC_CAPABILITIES1 (0x120).
+		 * SM-P350 X-ray v4 proved 0x120=0 clears CAPS2 (+0x44) from 0x00008007 to 0x00000000,
+		 * preventing Windows sdbus.sys from attempting DDR50/HS200 or SDHCI EXECUTE_TUNING
+		 * (HOST_CONTROL2 +0x3E bit 6, which X-ray v4 proved stays stuck at 0x0040 on APQ8016).
+		 */
+		REG_WRITE32(host, 0x00000000U, SDCC_HC_VENDOR_SPECIFIC_CAPABILITIES1);
 	}
 
 	/* 7. Keep SDHCI interrupts disabled and cleared for OS handover */
