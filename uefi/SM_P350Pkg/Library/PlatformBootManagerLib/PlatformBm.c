@@ -430,7 +430,11 @@ PlatformRegisterFvBootOptionWithData (
                   );
 
   if (OptionIndex == -1) {
+#ifdef SM_P350_DIAG_SDC
+    Status = EfiBootManagerAddLoadOptionVariable (&NewOption, 0);
+#else
     Status = EfiBootManagerAddLoadOptionVariable (&NewOption, MAX_UINTN);
+#endif
     ASSERT_EFI_ERROR (Status);
     OptionIndex = BootOptionCount;
   }
@@ -442,6 +446,7 @@ PlatformRegisterFvBootOptionWithData (
   return OptionIndex;
 }
 
+#ifndef SM_P350_DIAG_SDC
 STATIC
 VOID
 PlatformRegisterWindowsEspBootOption (
@@ -519,6 +524,7 @@ PlatformRegisterWindowsEspBootOption (
   }
   FreePool (Handles);
 }
+#endif
 
 STATIC
 VOID
@@ -526,7 +532,11 @@ PlatformRegisterOptionsAndKeys (
   VOID
   )
 {
+#ifdef SM_P350_DIAG_SDC
+  STATIC CHAR16 PauseArg[] = L"--sdc-xray --pause";
+#else
   STATIC CHAR16 PauseArg[] = L"--pause";
+#endif
 
   PlatformRegisterFvBootOptionWithData (
     &mSmP350DiagFileGuid,
@@ -676,7 +686,9 @@ PlatformBootManagerAfterConsole (
 
   // Register diagnostic tool + UEFI Shell first, then place any discovered Windows ESP at index 0
   PlatformRegisterOptionsAndKeys ();
+#ifndef SM_P350_DIAG_SDC
   PlatformRegisterWindowsEspBootOption ();
+#endif
 }
 
 /**

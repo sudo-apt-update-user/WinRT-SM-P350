@@ -12,6 +12,8 @@
 [Packages]
   MdePkg/MdePkg.dec
   MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  ArmPkg/ArmPkg.dec
   SM_P350Pkg/SM_P350Pkg.dec
 
 [LibraryClasses]
@@ -20,6 +22,7 @@
   DevicePathLib
   IoLib
   MemoryAllocationLib
+  TimerLib
   UefiApplicationEntryPoint
   UefiBootServicesTableLib
   UefiLib
@@ -29,6 +32,8 @@
   gEfiGraphicsOutputProtocolGuid
   gEfiLoadedImageProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gHardwareInterruptProtocolGuid
+  gHardwareInterrupt2ProtocolGuid
 
 [Guids]
   gEfiAcpi20TableGuid

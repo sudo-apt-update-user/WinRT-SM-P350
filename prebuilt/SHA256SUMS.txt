@@ -1,5 +1,6 @@
 74d7ee2e1d5b0c5dd1ef57e7786699809a8bbcbeca2307cab2f1abccd1b43c86  lk2nd-sm-p350.img
 582cbb46c539b81499e0e91e864a76edb2eb4474876c1a2a2cf70f5d4ea0c6b2  uefi-sm-p350-diag-nosdc.img
+57026a77591c22ed907ec68587dd3d4a62b8f8094a952b79379768ef2c21bcfe  uefi-sm-p350-diag-sdc.img
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 56abde2860a7121e63d40aacaee992b3d761e37f6c5a44a30b009955d7fecbcd  uefi-sm-p350-smp-release.img
 3543e6c534b4a830e92baa5e477b3502d979550faab5ba3009f7dcaf14e3f0a5  uefi-sm-p350-up-debug.img

@@ -23,6 +23,9 @@
 !ifndef SMP_PARKING
   DEFINE SMP_PARKING             = 0
 !endif
+!ifndef DIAG_SDC
+  DEFINE DIAG_SDC                = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -35,6 +38,11 @@
   DEFINE USE_SCREEN_FOR_SERIAL_OUTPUT = 1
 
 !include SM_P350Pkg/CommonDsc.dsc.inc
+
+!if $(DIAG_SDC) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_DIAG_SDC=1
+!endif
 
 
 [LibraryClasses]
