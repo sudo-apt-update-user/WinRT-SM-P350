@@ -38,6 +38,12 @@
 !ifndef SDC_CAPS_18V
   DEFINE SDC_CAPS_18V            = 0
 !endif
+!ifndef SDC_NO_EMMC
+  DEFINE SDC_NO_EMMC             = 0
+!endif
+!ifndef SDC_IRQ_156
+  DEFINE SDC_IRQ_156             = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -70,6 +76,14 @@
 !if $(SDC_HID_QCOM) == 1
 [BuildOptions]
   GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_SDC_HID_QCOM=1
+!endif
+!if $(SDC_NO_EMMC) == 1
+[BuildOptions]
+  GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_SDC_NO_EMMC=1
+!endif
+!if $(SDC_IRQ_156) == 1
+[BuildOptions]
+  GCC:*_*_*_ASLPP_FLAGS = -DSM_P350_SDC_IRQ_156=1
 !endif
 
 

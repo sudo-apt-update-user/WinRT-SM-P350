@@ -133,17 +133,23 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
                     Memory32Fixed (ReadWrite, 0x07824900, 0x00000200)
                     Interrupt (ResourceConsumer, Level, ActiveHigh, Exclusive, , , )
                     {
+#ifdef SM_P350_SDC_IRQ_156
+                        156
+#else
                         155
+#endif
                     }
                 })
                 Return (RBUF)
             }
 
+#ifndef SM_P350_SDC_NO_EMMC
             Device (EMMC)
             {
                 Method (_ADR, 0, NotSerialized) { Return (0x08) }
                 Method (_RMV, 0, NotSerialized) { Return (0x00) }
             }
+#endif
         }
 
         /* =====================================================================
