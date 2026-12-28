@@ -308,6 +308,45 @@ def find_ci_file(root: Path, filename: str) -> Path | None:
     return None
 
 
+def resolve_wim_paths(wim_path: Path, index: int, targets: list[str]) -> list[str]:
+    """Case-insensitively resolve target paths inside a WIM using wimdir."""
+    proc = subprocess.run(
+        ["wimdir", str(wim_path), str(index)],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    want = {t.lower() for t in targets}
+    found: list[str] = []
+    for line in proc.stdout.splitlines():
+        p = line.strip()
+        if p.lower() in want:
+            found.append(p)
+    return found
+
+
+def scan_qcom_vendor_offsets(data: bytes, pe: dict) -> list[tuple[int, str]]:
+    """Scan executable sections for Thumb-2 LDR/STR at Qualcomm SDCC4 vendor offsets (0x100..0x1F8)."""
+    hits: list[tuple[int, str]] = []
+    ib = pe["image_base"]
+    interesting = {0x100, 0x108, 0x10C, 0x110, 0x114, 0x11C, 0x120, 0x124, 0x1B0, 0x1B4, 0x1B8}
+    for sec in pe["sections"]:
+        if not (sec["chars"] & 0x20000000):
+            continue
+        raw = data[sec["rptr"] : sec["rptr"] + sec["rsize"]]
+        base_va = ib + sec["vaddr"]
+        for off in range(0, len(raw) - 3, 2):
+            hw1, hw2 = struct.unpack_from("<HH", raw, off)
+            op = hw1 & 0xFFF0
+            imm12 = hw2 & 0x0FFF
+            if op in (0xF8D0, 0xF8C0, 0xF8B0, 0xF8A0) and imm12 in interesting:
+                rn = hw1 & 0xF
+                rt = (hw2 >> 12) & 0xF
+                mnem = {0xF8D0: "ldr.w", 0xF8C0: "str.w", 0xF8B0: "ldrh.w", 0xF8A0: "strh.w"}[op]
+                hits.append((base_va + off, f"{sec['name']} {mnem} r{rt}, [r{rn}, #0x{imm12:x}]"))
+    return hits
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Inspect Windows 8.1 RT sdbus.inf & sdbus.sys offline")
     ap.add_argument("source", type=Path, help="Path to Windows RT .iso, install.wim, or sdbus.sys")
@@ -346,13 +385,20 @@ def main() -> int:
 
             out_dir = tmp_dir / "ext"
             out_dir.mkdir(parents=True, exist_ok=True)
+            targets = resolve_wim_paths(
+                wim_path,
+                args.index,
+                ["/Windows/inf/sdbus.inf", "/Windows/System32/drivers/sdbus.sys"],
+            )
+            if not targets:
+                print("ERROR: Could not find sdbus.inf or sdbus.sys in WIM", file=sys.stderr)
+                return 1
             subprocess.run(
                 [
                     "wimextract",
                     str(wim_path),
                     str(args.index),
-                    "/Windows/INF/sdbus.inf",
-                    "/Windows/System32/drivers/sdbus.sys",
+                    *targets,
                     f"--dest-dir={out_dir}",
                     "--no-acls",
                 ],
@@ -389,8 +435,13 @@ def main() -> int:
             print("  " + s)
 
         fc_hits, compat_hits = scan_thumb2_sdhci(raw, pe)
-        print(f"\n=== [4] Thumb-2 Scan: +0xFC (SLOT_INT_STATUS) hits={len(fc_hits)}, CompatType=10 hits={len(compat_hits)} ===")
+        qcom_hits = scan_qcom_vendor_offsets(raw, pe)
+        print(
+            f"\n=== [4] Thumb-2 Scan: +0xFC hits={len(fc_hits)}, "
+            f"CompatType=10 hits={len(compat_hits)}, QCOM vendor offset hits={len(qcom_hits)} ==="
+        )
         objdump = find_arm_objdump()
+        print(f"  ARM objdump: {objdump or 'not installed'}")
         for va, desc in fc_hits[:8]:
             print(f"  [0xFC] 0x{va:08X}: {desc}")
             if objdump:
@@ -399,6 +450,8 @@ def main() -> int:
             print(f"  [Compat10] 0x{va:08X}: {desc}")
             if objdump:
                 dump_disasm_window(objdump, sys_path, va, before=12, after=28)
+        for va, desc in qcom_hits[:12]:
+            print(f"  [Vendor] 0x{va:08X}: {desc}")
 
         return 0
     finally:
@@ -409,3 +462,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
