@@ -42,6 +42,13 @@ STATIC struct mmc_device* PlatformCallbackInitSlot (struct mmc_config_data *conf
               );
   ASSERT_EFI_ERROR(Status);
 
+#ifdef SM_P350_CPU1_SDCC_TRACE
+  if (config != NULL && config->slot == 0x1) {
+    extern VOID SmP350RecordGptForTracer (IN EFI_BLOCK_IO_PROTOCOL *BlockIo);
+    SmP350RecordGptForTracer (&Instance->BlockIo);
+  }
+#endif
+
   return dev;
 }
 

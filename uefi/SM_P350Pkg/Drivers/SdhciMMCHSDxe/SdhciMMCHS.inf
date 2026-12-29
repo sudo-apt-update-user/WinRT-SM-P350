@@ -25,6 +25,7 @@
   UefiDriverEntryPoint
   ArmLib
   ArmSmcLib
+  MemoryAllocationLib
   IoLib
   TimerLib
   LcmLib

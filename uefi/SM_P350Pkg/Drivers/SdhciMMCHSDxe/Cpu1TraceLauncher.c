@@ -182,6 +182,108 @@ Cpu0DrawFailBanner (
   MicroSecondDelay (1500000);
 }
 
+#include <Protocol/BlockIo.h>
+#include <Library/MemoryAllocationLib.h>
+
+typedef struct {
+  UINT32  Valid;
+  UINT32  PartNum;
+  UINT32  FirstLba;
+  UINT32  LastLba;
+  UINT32  TypeD0;
+  UINT32  TypeD1;
+  UINT32  TypeD2;
+  UINT32  TypeD3;
+} TRACER_GPT_INFO;
+
+STATIC TRACER_GPT_INFO mGptCache;
+STATIC TRACER_GPT_INFO mGptUser;
+
+STATIC BOOLEAN
+GptNameEqAscii (
+  IN CONST UINT16  *Name16,
+  IN CONST CHAR8   *Target
+  )
+{
+  UINTN i = 0;
+  while (Target[i] != '\0' && i < 36) {
+    UINT16 c = Name16[i];
+    if (c >= 'A' && c <= 'Z') c = (UINT16)(c + 32);
+    if (c != (UINT16)(UINT8)Target[i]) return FALSE;
+    i++;
+  }
+  return (Name16[i] == 0);
+}
+
+VOID
+SmP350RecordGptForTracer (
+  IN EFI_BLOCK_IO_PROTOCOL  *BlockIo
+  )
+{
+  UINT8  *Buf;
+  UINT32  BlkSz;
+  UINT32  NumEntries;
+  UINT32  EntSz;
+  UINT64  EntLba;
+  UINT32  NeedBytes;
+  UINT32  i;
+  EFI_STATUS Status;
+
+  if (BlockIo == NULL || BlockIo->Media == NULL || BlockIo->Media->BlockSize < 512) {
+    return;
+  }
+  BlkSz = BlockIo->Media->BlockSize;
+  Buf = AllocateZeroPool (BlkSz);
+  if (Buf == NULL) {
+    return;
+  }
+  Status = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, 1, BlkSz, Buf);
+  if (EFI_ERROR (Status) || AsciiStrnCmp ((CONST CHAR8 *)Buf, "EFI PART", 8) != 0) {
+    FreePool (Buf);
+    return;
+  }
+  EntLba     = *(CONST UINT64 *)(Buf + 72);
+  NumEntries = *(CONST UINT32 *)(Buf + 80);
+  EntSz      = *(CONST UINT32 *)(Buf + 84);
+  FreePool (Buf);
+
+  if (EntSz < 128 || EntSz > 512 || NumEntries == 0) {
+    return;
+  }
+  if (NumEntries > 128) {
+    NumEntries = 128;
+  }
+  NeedBytes = ((NumEntries * EntSz + BlkSz - 1) / BlkSz) * BlkSz;
+  Buf = AllocateZeroPool (NeedBytes);
+  if (Buf == NULL) {
+    return;
+  }
+  Status = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId, EntLba, NeedBytes, Buf);
+  if (!EFI_ERROR (Status)) {
+    for (i = 0; i < NumEntries; i++) {
+      CONST UINT8 *e = Buf + i * EntSz;
+      CONST UINT16 *nm = (CONST UINT16 *)(e + 56);
+      TRACER_GPT_INFO *dst = NULL;
+      if (GptNameEqAscii (nm, "cache")) {
+        dst = &mGptCache;
+      } else if (GptNameEqAscii (nm, "userdata")) {
+        dst = &mGptUser;
+      }
+      if (dst != NULL) {
+        dst->Valid    = 1U;
+        dst->PartNum  = i + 1U;
+        dst->FirstLba = (UINT32)(*(CONST UINT64 *)(e + 32));
+        dst->LastLba  = (UINT32)(*(CONST UINT64 *)(e + 40));
+        dst->TypeD0   = *(CONST UINT32 *)(e + 0);
+        dst->TypeD1   = *(CONST UINT32 *)(e + 4);
+        dst->TypeD2   = *(CONST UINT32 *)(e + 8);
+        dst->TypeD3   = *(CONST UINT32 *)(e + 12);
+      }
+    }
+  }
+  FreePool (Buf);
+}
+
 VOID
 SmP350LaunchCpu1SdccTracer (
   VOID
@@ -199,6 +301,8 @@ SmP350LaunchCpu1SdccTracer (
   /* 1. Stage standalone CPU1 payload at 0x80100000 & clear handshake/stack */
   ZeroMem ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, CPU1_REGION_SIZE);
   CopyMem ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, mCpu1TracePayload, sizeof (mCpu1TracePayload));
+  CopyMem ((VOID *)(UINTN)(CPU1_SHM_PHYS + 0x40U), &mGptCache, sizeof (mGptCache));
+  CopyMem ((VOID *)(UINTN)(CPU1_SHM_PHYS + 0x60U), &mGptUser, sizeof (mGptUser));
   WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, CPU1_REGION_SIZE);
   MemoryFence ();
 
