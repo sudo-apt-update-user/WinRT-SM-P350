@@ -507,10 +507,13 @@ ScanWindowsBootLoaders (
   FreePool (Handles);
 }
 
-STATIC volatile UINT32 mIrq155Count = 0;
-STATIC volatile UINT16 mIrq155Nrml  = 0;
-STATIC volatile UINT16 mIrq155Err   = 0;
-STATIC volatile UINT16 mIrq155Slot  = 0;
+STATIC volatile UINT32 mIrq155Count     = 0;
+STATIC volatile UINT32 mIrq155BrrCnt    = 0;
+STATIC volatile UINT32 mIrq155GuardBase = 0;
+STATIC volatile UINT32 mIrq155Storm     = 0;
+STATIC volatile UINT16 mIrq155Nrml      = 0;
+STATIC volatile UINT16 mIrq155Err       = 0;
+STATIC volatile UINT16 mIrq155Slot      = 0;
 STATIC EFI_HARDWARE_INTERRUPT_PROTOCOL *mDiagIntr = NULL;
 
 STATIC
@@ -530,11 +533,19 @@ DiagSdc1Isr (
   Nrml = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x30U);
   Err  = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x32U);
   mIrq155Count++;
+  if ((Nrml & 0x0020U) != 0) {
+    mIrq155BrrCnt++;
+  }
   mIrq155Slot |= Slot;
   mIrq155Nrml |= Nrml;
   mIrq155Err  |= Err;
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, Nrml);
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x32U, Err);
+  if ((mIrq155Count - mIrq155GuardBase) > 500U) {
+    mIrq155Storm++;
+    MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x38U, 0x0000U);
+    MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x3AU, 0x0000U);
+  }
   MemoryFence ();
   if (mDiagIntr != NULL) {
     mDiagIntr->EndOfInterrupt (mDiagIntr, Source);
@@ -602,37 +613,52 @@ DiagDoResetMask (
 }
 
 STATIC
-BOOLEAN
-DiagSetClk (
+VOID
+DiagSetClkSdbus (
   IN  UINT16 DivByte,
-  OUT UINT32 *OutUs
+  OUT UINT16 *OutClk1,
+  OUT UINT16 *OutClk2
+  )
+{
+  UINT16 Clk1;
+  UINT16 Clk2;
+
+  /* Exact sdbus.sys SdhcSetClock sequence: clear bits 0&2 -> 50ms -> div|1 -> 50ms -> |4 */
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU,
+               MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU) & (UINT16)~0x05U);
+  MemoryFence ();
+  MicroSecondDelay (50000);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, (UINT16)(((UINT32)DivByte << 8) | 0x01U));
+  MemoryFence ();
+  MicroSecondDelay (50000);
+  Clk1 = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, Clk1 | 0x04U);
+  MemoryFence ();
+  MicroSecondDelay (5000);
+  Clk2 = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU);
+
+  if (OutClk1 != NULL) {
+    *OutClk1 = Clk1;
+  }
+  if (OutClk2 != NULL) {
+    *OutClk2 = Clk2;
+  }
+}
+
+STATIC
+VOID
+DiagWaitInhibitClear (
+  IN UINT32 Mask
   )
 {
   UINT32 T;
-  UINT16 Val;
 
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, 0x0000U);
-  MemoryFence ();
-  Val = (UINT16)(((UINT32)DivByte << 8) | 0x01U);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, Val);
-  MemoryFence ();
-  for (T = 0; T < 50000U; T += 100U) {
-    if ((MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU) & 0x02U) != 0) {
-      MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU,
-                   MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU) | 0x04U);
-      MemoryFence ();
-      MicroSecondDelay (1000);
-      if (OutUs != NULL) {
-        *OutUs = T;
-      }
-      return TRUE;
+  for (T = 0; T < 50000U; T += 50U) {
+    if ((MmioRead32 (APQ8016_SDC1_HC_BASE + 0x24U) & Mask) == 0) {
+      break;
     }
-    MicroSecondDelay (100);
+    MicroSecondDelay (50);
   }
-  if (OutUs != NULL) {
-    *OutUs = T;
-  }
-  return FALSE;
 }
 
 STATIC
@@ -654,16 +680,20 @@ DiagSendCmdEx (
   UINT16 Nrml = 0;
   UINT16 Err  = 0;
 
-  mIrq155Slot = 0;
-  mIrq155Nrml = 0;
-  mIrq155Err  = 0;
-  StartCnt    = mIrq155Count;
+  DiagWaitInhibitClear (0x03U);
+
+  mIrq155Slot      = 0;
+  mIrq155Nrml      = 0;
+  mIrq155Err       = 0;
+  mIrq155BrrCnt    = 0;
+  StartCnt         = mIrq155Count;
+  mIrq155GuardBase = StartCnt;
 
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x32U, 0xFFFFU);
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x34U, 0x003BU);
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x36U, 0xFFFFU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x38U, 0x000BU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x38U, 0x003BU);
   MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x3AU, 0xFFFFU);
   MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0EU);
   MemoryFence ();
@@ -703,6 +733,95 @@ DiagSendCmdEx (
 }
 
 STATIC
+BOOLEAN
+DiagSendPioRead (
+  IN  UINT16 CmdReg,
+  IN  UINT32 Arg,
+  IN  UINT16 XferMode,
+  IN  UINT16 BlkCountReg,
+  IN  UINT32 Arg2Reg,
+  IN  UINT32 NumBlocks,
+  OUT UINT32 *Buf32,
+  OUT UINT32 *OutBrrCnt,
+  OUT UINT16 *OutNrml,
+  OUT UINT16 *OutErr,
+  OUT UINT32 *OutIrqs
+  )
+{
+  UINT32  WaitUs;
+  UINT32  StartCnt;
+  UINT32  Blk;
+  UINT32  Word;
+  BOOLEAN AllBlocksOk = TRUE;
+
+  DiagWaitInhibitClear (0x03U);
+
+  mIrq155Slot      = 0;
+  mIrq155Nrml      = 0;
+  mIrq155Err       = 0;
+  mIrq155BrrCnt    = 0;
+  StartCnt         = mIrq155Count;
+  mIrq155GuardBase = StartCnt;
+
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x32U, 0xFFFFU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x34U, 0x003BU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x36U, 0xFFFFU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x38U, 0x003BU);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x3AU, 0xFFFFU);
+  MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0EU);
+  MemoryFence ();
+
+  /* Exact sdbus.sys SdhcSetTransferMode (0x14aec) register sequence */
+  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x00U, Arg2Reg);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x04U, 0x0200U);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x06U, BlkCountReg);
+  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x08U, Arg);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x0CU, XferMode);
+  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x0EU, CmdReg);
+  MemoryFence ();
+
+  for (Blk = 0; Blk < NumBlocks; Blk++) {
+    for (WaitUs = 0; WaitUs < 200000U; WaitUs += 20U) {
+      if (mIrq155Err != 0 || mIrq155BrrCnt > Blk) {
+        break;
+      }
+      MicroSecondDelay (20);
+    }
+    if (mIrq155Err != 0 || mIrq155BrrCnt <= Blk) {
+      AllBlocksOk = FALSE;
+      break;
+    }
+    for (Word = 0; Word < 128U; Word++) {
+      Buf32[Blk * 128U + Word] = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x20U);
+    }
+  }
+
+  if (AllBlocksOk) {
+    for (WaitUs = 0; WaitUs < 200000U; WaitUs += 20U) {
+      if (mIrq155Err != 0 || (mIrq155Nrml & 0x0002U) != 0) {
+        break;
+      }
+      MicroSecondDelay (20);
+    }
+  }
+
+  if (OutBrrCnt != NULL) {
+    *OutBrrCnt = mIrq155BrrCnt;
+  }
+  if (OutNrml != NULL) {
+    *OutNrml = mIrq155Nrml;
+  }
+  if (OutErr != NULL) {
+    *OutErr = mIrq155Err;
+  }
+  if (OutIrqs != NULL) {
+    *OutIrqs = mIrq155Count - StartCnt;
+  }
+  return (AllBlocksOk && ((mIrq155Nrml & 0x0002U) != 0) && mIrq155Err == 0);
+}
+
+STATIC
 UINT32
 DiagPollMciStatus2 (
   OUT UINT32 *OutLastVal
@@ -727,7 +846,8 @@ DiagPollMciStatus2 (
 STATIC
 VOID
 DiagPrepareExitBsState (
-  IN UINT32 Caps1Override
+  IN UINT32 Caps1Override,
+  IN UINT32 Caps2Override
   )
 {
   UINT32 Us;
@@ -742,7 +862,189 @@ DiagPrepareExitBsState (
   DiagClearPwrctl ();
   MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE0U, 0x0U);
   MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x11CU, Caps1Override);
+  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x120U, Caps2Override);
   MemoryFence ();
+}
+
+STATIC
+VOID
+DiagRunFullReplay (
+  IN BOOLEAN      WithQcomAck,
+  IN CONST CHAR16 *Tag
+  )
+{
+  UINT32  Us = 0;
+  UINT32  Irqs = 0;
+  UINT32  Resp0 = 0;
+  UINT32  Ocr = 0;
+  UINT32  Sts13 = 0;
+  UINT16  Nrml = 0, Err = 0, Slot = 0;
+  UINT16  C5Err = 0, C8Err = 0, C55Err = 0;
+  UINT16  C7Nrml = 0, C7Err = 0;
+  UINT16  Clk1 = 0, Clk2 = 0;
+  UINT32  Psts1, Psts2, Mci2;
+  UINT32  Tries;
+  BOOLEAN RstOk, R5, R8, R55;
+  BOOLEAN C0Ok, C1Ok = FALSE, C2Ok, C3Ok, C9Ok, C7Ok, C13Ok, C16Ok;
+  BOOLEAN ExtOk0, ExtOk1 = FALSE;
+  BOOLEAN C17Ok0, C17Ok1 = FALSE;
+  BOOLEAN C18Ok;
+  UINT32  ExtBrr = 0, C17Brr = 0, C18Brr = 0;
+  UINT16  ExtN0 = 0, ExtE0 = 0, ExtNrml = 0, ExtErr = 0;
+  UINT16  C17N0 = 0, C17E0 = 0, C17Nrml = 0, C17Err = 0;
+  UINT16  C18Nrml = 0, C18Err = 0;
+  UINT32  ExtBuf[128];
+  UINT32  C17Buf[128];
+  UINT32  C18Buf[512];
+  UINT8   *ExtBytes = (UINT8 *)ExtBuf;
+  UINT8   *C18Bytes = (UINT8 *)C18Buf;
+  UINT32  SecCnt = 0;
+  UINT16  MbrSig = 0;
+  UINT32  GptSig = 0;
+
+  ZeroMem (ExtBuf, sizeof (ExtBuf));
+  ZeroMem (C17Buf, sizeof (C17Buf));
+  ZeroMem (C18Buf, sizeof (C18Buf));
+
+  /* Exact probe-1bit-pio ExitBootServices state: CAPS1=0x4200C8B2, CAPS2=0 */
+  DiagPrepareExitBsState (0x4200C8B2U, 0x00000000U);
+
+  if (!WithQcomAck) {
+    RstOk = DiagDoResetMask (0x01U, &Us);
+    Psts1 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0EU);
+    MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x34U, 0xFFFFFEFFU);
+    MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x29U, 0x0CU);
+    MemoryFence ();
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x29U, 0x0DU);
+    MemoryFence ();
+    MicroSecondDelay (50000);
+    Psts2 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
+  } else {
+    MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x2FU, 0x01U);
+    MemoryFence ();
+    MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x10CU,
+                 MmioRead32 (APQ8016_SDC1_HC_BASE + 0x10CU) | 0x02U);
+    MemoryFence ();
+    DiagPollMciStatus2 (&Mci2);
+    MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE8U,
+                 MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xE8U) | 0x05U);
+    MemoryFence ();
+    RstOk = FALSE;
+    for (Us = 0; Us < 100000U; Us += 100U) {
+      if ((MmioRead8 (APQ8016_SDC1_HC_BASE + 0x2FU) & 0x07U) == 0) {
+        RstOk = TRUE;
+        break;
+      }
+      MicroSecondDelay (100);
+    }
+    Psts1 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0FU);
+    MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x34U, 0xFFFFFEFFU);
+    MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x29U, 0x0CU);
+    MemoryFence ();
+    MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x29U, 0x0DU);
+    MemoryFence ();
+    DiagPollMciStatus2 (&Mci2);
+    MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE8U,
+                 MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xE8U) | 0x05U);
+    MemoryFence ();
+    MicroSecondDelay (50000);
+    Psts2 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
+  }
+
+  /* 400 kHz ident clock */
+  DiagSetClkSdbus (250, &Clk1, &Clk2);
+
+  /* Probe sequence exactly as sdbus.sys: CMD0 -> CMD5/CMD8(SD)/CMD55 + SOFT_RESET_CMD */
+  C0Ok = DiagSendCmdEx (0x0000U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
+
+  DiagSendCmdEx (0x0502U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &C5Err, &Slot, &Irqs, &Us);
+  R5 = DiagDoResetMask (0x02U, &Us);
+
+  DiagSendCmdEx (0x081AU, 0x000001AAU, 0x0001U, &Resp0, &Nrml, &C8Err, &Slot, &Irqs, &Us);
+  R8 = DiagDoResetMask (0x02U, &Us);
+
+  DiagSendCmdEx (0x371AU, 0x00000000U, 0x0001U, &Resp0, &Nrml, &C55Err, &Slot, &Irqs, &Us);
+  R55 = DiagDoResetMask (0x02U, &Us);
+
+  /* eMMC init: CMD1 -> CMD2 -> CMD3 -> CMD9 -> CMD7 (R1b: expect 0x0003!) */
+  for (Tries = 0; Tries < 50U; Tries++) {
+    C1Ok = DiagSendCmdEx (0x0102U, 0x40FF8080U, 0x0001U, &Ocr, &Nrml, &Err, &Slot, &Irqs, &Us);
+    if (C1Ok && (Ocr & 0x80000000U) != 0) {
+      break;
+    }
+    MicroSecondDelay (10000);
+  }
+  C2Ok = DiagSendCmdEx (0x0209U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
+  C3Ok = DiagSendCmdEx (0x031AU, 0x00010000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
+  C9Ok = DiagSendCmdEx (0x0909U, 0x00010000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
+  C7Ok = DiagSendCmdEx (0x071BU, 0x00010000U, 0x0003U, &Resp0, &C7Nrml, &C7Err, &Slot, &Irqs, &Us);
+
+  /* PIO CMD8 (SEND_EXT_CSD, 512B, 1-bit @ 400 kHz): first exact sdbus.sys BlkCnt=0, then BlkCnt=1 if failed */
+  ExtOk0 = DiagSendPioRead (0x083AU, 0x00000000U, 0x0010U, 0x0000U, 0x00000000U,
+                            1U, ExtBuf, &ExtBrr, &ExtN0, &ExtE0, &Irqs);
+  ExtNrml = ExtN0;
+  ExtErr  = ExtE0;
+  if (!ExtOk0) {
+    DiagDoResetMask (0x06U, &Us);
+    ExtOk1 = DiagSendPioRead (0x083AU, 0x00000000U, 0x0010U, 0x0001U, 0x00000000U,
+                              1U, ExtBuf, &ExtBrr, &ExtNrml, &ExtErr, &Irqs);
+  }
+  if (ExtOk0 || ExtOk1) {
+    SecCnt = (UINT32)ExtBytes[212] |
+             ((UINT32)ExtBytes[213] << 8) |
+             ((UINT32)ExtBytes[214] << 16) |
+             ((UINT32)ExtBytes[215] << 24);
+  }
+
+  /* Switch clock to 25 MHz (div=4 -> 0x0407) + CMD13 + CMD16 */
+  DiagSetClkSdbus (4, &Clk1, &Clk2);
+  C13Ok = DiagSendCmdEx (0x0D1AU, 0x00010000U, 0x0001U, &Sts13, &Nrml, &Err, &Slot, &Irqs, &Us);
+  C16Ok = DiagSendCmdEx (0x101AU, 512U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
+
+  /* PIO CMD17 (LBA 0, 1 block @ 25 MHz): test exact sdbus.sys BlkCnt=0, then BlkCnt=1 if failed */
+  C17Ok0 = DiagSendPioRead (0x113AU, 0x00000000U, 0x0010U, 0x0000U, 0x00000000U,
+                            1U, C17Buf, &C17Brr, &C17N0, &C17E0, &Irqs);
+  C17Nrml = C17N0;
+  C17Err  = C17E0;
+  if (!C17Ok0) {
+    DiagDoResetMask (0x06U, &Us);
+    C17Ok1 = DiagSendPioRead (0x113AU, 0x00000000U, 0x0010U, 0x0001U, 0x00000000U,
+                              1U, C17Buf, &C17Brr, &C17Nrml, &C17Err, &Irqs);
+  }
+
+  /* PIO CMD18 (LBA 0..3, 4 blocks @ 25 MHz, AUTO_CMD12, exact sdbus.sys Arg2=4 BlkCnt=4 Xfer=0x0036) */
+  C18Ok = DiagSendPioRead (0x123AU, 0x00000000U, 0x0036U, 0x0004U, 0x00000004U,
+                           4U, C18Buf, &C18Brr, &C18Nrml, &C18Err, &Irqs);
+  if (C18Ok) {
+    MbrSig = (UINT16)((UINT16)C18Bytes[510] | ((UINT16)C18Bytes[511] << 8));
+    GptSig = (UINT32)C18Bytes[512] |
+             ((UINT32)C18Bytes[513] << 8) |
+             ((UINT32)C18Bytes[514] << 16) |
+             ((UINT32)C18Bytes[515] << 24);
+  }
+
+  Print (L"%s: rst=%u psts=%02x->%02x C1=%08x C2=%08x V10C=%04x\n",
+         Tag, RstOk, Psts1, Psts2,
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U),
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U),
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x10CU) & 0xFFFFU);
+  Print (L"  PRB: C0=%u C5e=%04x(r%u) C8e=%04x(r%u) C55e=%04x(r%u)\n",
+         C0Ok, C5Err, R5, C8Err, R8, C55Err, R55);
+  Print (L"  INI: C1=%u(n=%u,ocr=%08x) C2=%u C3=%u C9=%u C7=%u(n=%04x,e=%04x)\n",
+         C1Ok, Tries, Ocr, C2Ok, C3Ok, C9Ok, C7Ok, C7Nrml, C7Err);
+  Print (L"  EXT: b0=%u(%04x/%04x) b1=%u(%04x/%04x) brr=%u rev=%u typ=%02x sec=%08x\n",
+         ExtOk0, ExtN0, ExtE0, ExtOk1, ExtNrml, ExtErr, ExtBrr,
+         ExtBytes[192], ExtBytes[196], SecCnt);
+  Print (L"  25M: CLK=%04x->%04x C13=%u(%08x) C16=%u C17:b0=%u(%04x/%04x) b1=%u(%04x/%04x)\n",
+         Clk1, Clk2, C13Ok, Sts13, C16Ok,
+         C17Ok0, C17N0, C17E0, C17Ok1, C17Nrml, C17Err);
+  Print (L"  C18: ok=%u brr=%u n=%04x e=%04x mbr=%04x gpt=%08x PRSNT=%08x\n",
+         C18Ok, C18Brr, C18Nrml, C18Err, MbrSig, GptSig,
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x24U));
 }
 
 STATIC
@@ -753,45 +1055,18 @@ RunSdc1XrayDiag (
 {
   EFI_HARDWARE_INTERRUPT2_PROTOCOL *Intr2 = NULL;
   EFI_STATUS                       Status;
-  UINT32                           Us;
-  UINT32                           RstUs = 0;
-  UINT32                           Irqs;
-  UINT32                           Resp0 = 0;
-  UINT16                           Nrml  = 0;
-  UINT16                           Err   = 0;
-  UINT16                           Slot  = 0;
-  UINT32                           Tries;
-  BOOLEAN                          Ok;
-  BOOLEAN                          RstOk;
-  UINT32                           PreCaps1, PreCaps2, PreV11C, PreV120, PostCaps2, PostV120;
-  UINT8                            Rb0C, Rb0D, Rb0A, Rb0B;
-  UINT16                           Clk1, Clk2, Hc2Pre, Hc2Tun;
-  UINT32                           Psts1, Psts2, MciUs1, MciVal1, MciUs2, MciVal2;
-  UINT32                           Vspec, Ctl;
 
   if (gST->ConOut != NULL) {
     gST->ConOut->ClearScreen (gST->ConOut);
   }
 
-  Print (L"=== SM-P350 SDC1 X-RAY v4 (EXACT sdbus.sys 9600.17328 REPLAY) ===\n");
-
-  /* [1] Pre-state + CAPS2 (0x120) override probe */
-  PreCaps1 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U);
-  PreCaps2 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U);
-  PreV11C  = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x11CU);
-  PreV120  = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x120U);
-  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x120U, 0x00000000U);
-  MemoryFence ();
-  PostCaps2 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U);
-  PostV120  = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x120U);
-  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x120U, PreV120);
-  MemoryFence ();
-
-  Print (L"[1] PRE: VER=%04x C1=%08x C2=%08x V10C=%08x\n",
+  Print (L"=== SM-P350 SDC1 X-RAY v5 (FULL EMMC+PIO+25MHZ sdbus.sys REPLAY) ===\n");
+  Print (L"[0] PRE: VER=%04x C1=%08x C2=%08x V10C=%08x HC=%04x\n",
          MmioRead16 (APQ8016_SDC1_HC_BASE + 0xFEU),
-         PreCaps1, PreCaps2, MmioRead32 (APQ8016_SDC1_HC_BASE + 0x10CU));
-  Print (L"    120-TEST: V11C=%08x V120=%08x->%08x CAPS2=%08x->%08x\n",
-         PreV11C, PreV120, PostV120, PreCaps2, PostCaps2);
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U),
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U),
+         MmioRead32 (APQ8016_SDC1_HC_BASE + 0x10CU),
+         MmioRead32 (APQ8016_SDC1_MCI_BASE + 0x78U) & 0xFFFFU);
 
   /* Hook GIC155 and disable GIC170 (PWRCTL) */
   Status = gBS->LocateProtocol (&gHardwareInterruptProtocolGuid, NULL, (VOID **)&mDiagIntr);
@@ -806,156 +1081,15 @@ RunSdc1XrayDiag (
     mDiagIntr->EnableInterruptSource (mDiagIntr, APQ8016_GSIV_SDC1_HC);
   }
 
-  /* =========================================================================
-   * [2] EXACT PNP0D40 (CompatType=0) sdbus.sys REPLAY — NO DiagClearPwrctl()!
-   * ========================================================================= */
-  DiagPrepareExitBsState (0x422CC8B2U);
-  RstOk = DiagDoResetMask (0x01U, &RstUs);
-  Psts1 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
-  MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0EU);
-  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x34U, 0xFFFFFEFFU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
-  MemoryFence ();
+  /* [A] PNP0D40 (no PWRCTL ack, psts=02 left pending) */
+  DiagRunFullReplay (FALSE, L"[A] PNP0D40(no-ack)");
 
-  /* SdhcSetPower State 0: write voltage ONLY (0x0C, BUS_PWR=0), readback immediately! */
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0CU);
-  MemoryFence ();
-  Rb0C = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
+  /* [B] QCOM2466 (with +0x10C|=2, MCI_STATUS2 poll, PWRCTL_CTL|=5) */
+  DiagRunFullReplay (TRUE, L"[B] QCOM2466(ack)");
 
-  /* SdhcSetPower State 2: write 0x0D (BUS_PWR=1), wait 50ms, readback */
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0DU);
-  MemoryFence ();
-  MicroSecondDelay (50000);
-  Rb0D  = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
-  Psts2 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
-
-  /* SdhcSetClock exact sequence: clear bits 0&2 -> 50ms -> div=250|1 -> 50ms -> |4 */
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU) & (UINT16)~0x05U);
-  MicroSecondDelay (50000);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, 0xFA01U);
-  MicroSecondDelay (50000);
-  Clk1 = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x2CU, Clk1 | 0x04U);
-  MicroSecondDelay (5000);
-  Clk2 = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x2CU);
-
-  Ok = DiagSendCmdEx (0x0000U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-  Print (L"[2] PNP0D40(no-ack): rst=%u(%uus) psts=%02x->%02x P0C=%02x P0D=%02x\n",
-         RstOk, RstUs, Psts1, Psts2, Rb0C, Rb0D);
-  Print (L"    CLK=%04x->%04x C0=%u(irq=%u,n=%04x,e=%04x) PRSNT=%08x\n",
-         Clk1, Clk2, Ok, Irqs, Nrml, Err, MmioRead32 (APQ8016_SDC1_HC_BASE + 0x24U));
-
-  for (Tries = 0; Tries < 40; Tries++) {
-    Ok = DiagSendCmdEx (0x0102U, 0x40FF8080U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-    if (Ok && (Resp0 & 0x80000000U) != 0) {
-      break;
-    }
-    MicroSecondDelay (10000);
-  }
-  Print (L"    PNP0D40 CMD1: ok=%u n=%u ocr=%08x n=%04x e=%04x irq=%u\n",
-         Ok, Tries, Resp0, Nrml, Err, Irqs);
-
-  /* =========================================================================
-   * [3] EXACT QCOM2466 (CompatType=10) sdbus.sys REPLAY (3.0V)
-   * ========================================================================= */
-  DiagPrepareExitBsState (0x422CC8B2U);
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x2FU, 0x01U);
-  MemoryFence ();
-  Vspec = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x10CU);
-  Ctl   = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xE8U);
-  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x10CU, Vspec | 0x02U);
-  MemoryFence ();
-  MciUs1 = DiagPollMciStatus2 (&MciVal1);
-  MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE8U, Ctl | 0x05U);
-  MemoryFence ();
-  for (Us = 0; Us < 100000U; Us += 100U) {
-    if ((MmioRead8 (APQ8016_SDC1_HC_BASE + 0x2FU) & 0x07U) == 0) {
-      break;
-    }
-    MicroSecondDelay (100);
-  }
-  RstOk = ((MmioRead8 (APQ8016_SDC1_HC_BASE + 0x2FU) & 0x07U) == 0);
-  Psts1 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
-  MmioWrite8  (APQ8016_SDC1_HC_BASE + 0x2EU, 0x0FU);
-  MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x34U, 0xFFFFFEFFU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x30U, 0xFFFFU);
-
-  /* QCOM2466 SdhcSetPower (3.0V): 0x0C -> rb -> 0x0D -> poll MCI2 -> E8|=5 -> 50ms -> rb */
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0CU);
-  MemoryFence ();
-  Rb0C = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0DU);
-  MemoryFence ();
-  MciUs2 = DiagPollMciStatus2 (&MciVal2);
-  MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE8U, MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xE8U) | 0x05U);
-  MemoryFence ();
-  MicroSecondDelay (50000);
-  Rb0D  = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
-  Psts2 = MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xDCU) & 0xFFU;
-
-  DiagSetClk (250, &Us);
-  Ok = DiagSendCmdEx (0x0000U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-  for (Tries = 0; Tries < 40; Tries++) {
-    Ok = DiagSendCmdEx (0x0102U, 0x40FF8080U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-    if (Ok && (Resp0 & 0x80000000U) != 0) {
-      break;
-    }
-    MicroSecondDelay (10000);
-  }
-  Print (L"[3] QCOM2466(3V): rst=%u mci1=%02x(%uus) mci2=%02x(%uus) psts=%02x->%02x\n",
-         RstOk, MciVal1 & 0xFFU, MciUs1, MciVal2 & 0xFFU, MciUs2, Psts1, Psts2);
-  Print (L"    P0C=%02x P0D=%02x CMD1: ok=%u n=%u ocr=%08x e=%04x irq=%u\n",
-         Rb0C, Rb0D, Ok, Tries, Resp0, Err, Irqs);
-
-  /* =========================================================================
-   * [4] EXACT QCOM2466 1.8V SdhcSetPower (0x0A -> 0x0B) + CMD1
-   * ========================================================================= */
-  DiagPrepareExitBsState (0x442CC8B2U);
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0AU);
-  MemoryFence ();
-  Rb0A = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
-  MmioWrite8 (APQ8016_SDC1_HC_BASE + 0x29U, 0x0BU);
-  MemoryFence ();
-  DiagPollMciStatus2 (&MciVal2);
-  MmioWrite32 (APQ8016_SDC1_MCI_BASE + 0xE8U, MmioRead32 (APQ8016_SDC1_MCI_BASE + 0xE8U) | 0x05U);
-  MemoryFence ();
-  MicroSecondDelay (50000);
-  Rb0B = MmioRead8 (APQ8016_SDC1_HC_BASE + 0x29U);
-  DiagSetClk (250, &Us);
-  DiagSendCmdEx (0x0000U, 0x00000000U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-  for (Tries = 0; Tries < 40; Tries++) {
-    Ok = DiagSendCmdEx (0x0102U, 0x40FF8080U, 0x0001U, &Resp0, &Nrml, &Err, &Slot, &Irqs, &Us);
-    if (Ok && (Resp0 & 0x80000000U) != 0) {
-      break;
-    }
-    MicroSecondDelay (10000);
-  }
-  Print (L"[4] QCOM2466(1.8V): P0A=%02x P0B=%02x CMD1: ok=%u n=%u ocr=%08x e=%04x\n",
-         Rb0A, Rb0B, Ok, Tries, Resp0, Err);
-
-  /* =========================================================================
-   * [5] HOST_CONTROL2 (+0x3E) EXECUTE_TUNING (0x40) probe & GICv2 dump
-   * ========================================================================= */
-  Hc2Pre = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x3EU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x3EU, Hc2Pre | 0x0040U);
-  MemoryFence ();
-  MicroSecondDelay (10000);
-  Hc2Tun = MmioRead16 (APQ8016_SDC1_HC_BASE + 0x3EU);
-  MmioWrite16 (APQ8016_SDC1_HC_BASE + 0x3EU, Hc2Pre);
-  MemoryFence ();
-
-  Print (L"[5] HC2(+3E): pre=%04x after_tun=%04x | GICD CTL=%08x TYPER=%08x\n",
-         Hc2Pre, Hc2Tun,
-         MmioRead32 (APQ8016_GICD_BASE + 0x000U),
-         MmioRead32 (APQ8016_GICD_BASE + 0x004U));
-  Print (L"    GIC155: EN=%08x CFGR=%08x TARG=%08x PRI=%08x GICC=%08x PMR=%08x\n",
-         MmioRead32 (APQ8016_GICD_BASE + 0x100U + (155U / 32U) * 4U),
-         MmioRead32 (APQ8016_GICD_BASE + 0xC00U + (155U / 16U) * 4U),
-         MmioRead32 (APQ8016_GICD_BASE + 0x800U + (155U / 4U) * 4U),
-         MmioRead32 (APQ8016_GICD_BASE + 0x400U + (155U / 4U) * 4U),
-         MmioRead32 (0x0B002000U),
-         MmioRead32 (0x0B002004U));
-  Print (L"[6] TOTAL GIC155 IRQs=%u  (Foto -> Power+Vol- para reiniciar)\n", mIrq155Count);
+  Print (L"[C] GIC155: TOTAL_IRQs=%u STORM=%u MCI2=%02x (Foto -> Power+Vol-)\n",
+         mIrq155Count, mIrq155Storm,
+         MmioRead32 (APQ8016_SDC1_MCI_BASE + 0x6CU) & 0xFFU);
 }
 
 /* =========================================================================

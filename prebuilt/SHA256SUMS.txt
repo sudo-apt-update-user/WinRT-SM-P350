@@ -1,10 +1,11 @@
 74d7ee2e1d5b0c5dd1ef57e7786699809a8bbcbeca2307cab2f1abccd1b43c86  lk2nd-sm-p350.img
 cb7570b74fc33c99afff38c799ac037fabec935fae376768513cc6ca1c8b5e85  uefi-sm-p350-diag-nosdc.img
 d19e20bf9f0089b1b9476d48012ea7eab5a0bd210b66785ed32c8949b283a70e  uefi-sm-p350-diag-ntfslog.img
-7d5253b58474729715e9d06f4ccf780f18a095b0f366bc000250d95c8fc32643  uefi-sm-p350-diag-sdc.img
+045d998de3a999ed602ffb52c5e9ef94f4386a2770d6a7df0a2b0b22802d9e75  uefi-sm-p350-diag-sdc.img
 53492ff308c4553285264cc00754b675ba5c8dbd27c4dc80d79b35c508c1fdb9  uefi-sm-p350-probe-1bit-pio.img
 975c18e753740c810338ed4bb722ed4dae2cfc00e36fb1d3c7c032382cc15550  uefi-sm-p350-probe-irq156.img
 7435397c311330b2edac42306060a944069f0cc55ab7f9bae7ded471846de200  uefi-sm-p350-probe-noemmc.img
+a4b6d836537816e86e7c2068ce412db7af6c7b3535c2a665d19fa5d8cfbaea51  uefi-sm-p350-probe-qcom-pio.img
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 f5eb439e376f91e5d1db00cef622aa111e754d8d0da500a677e4cb606b1938a2  uefi-sm-p350-smp-release.img
 1d911888d4c46817fa85680c7e4df6d2ab23dca279ec885cd61f7eb76a7706d6  uefi-sm-p350-test-qcom2466-18v.img
@@ -19,5 +20,5 @@ dcac4f67e679ca19511a9da63fa2d614a4a7479d242a45203a55b977def2caa3  lk2nd-sm-p350-
 5cbea01602ddc19cc5254e85e3faf37c9a0f84f03673f8c89d3e40d8cc5da290  uefi-sm-p350-smp-release-odin-boot.tar
 90ac58ea456a7422af74010a430932ab38ad4951db6c99b53a7fb195f37cc6d5  uefi-sm-p350-up-debug-odin-boot.tar
 f8a36f25e540b6c0f2572f67d87f298fb8f00da97a969f202ec9c91558d906ab  uefi-sm-p350-up-release-odin-boot.tar
-b607a2d0eb4317adc44c6ec51bf5328dd96844c24e0fd39fb934b024d34738fc  SM_P350Diag.efi
+a3692cf5e45ade0660a44fd0edaded6bd1ff7e6ee3edeaed8be328cfc7e0de88  SM_P350Diag.efi
 699c553e761535c3081b5d13976cc70f09d98eb6380099f6e9cc204a8406b3e1  sm-p350-esp-test.img.xz
