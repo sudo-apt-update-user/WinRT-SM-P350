@@ -65,6 +65,9 @@
 !ifndef CPU1_SDCC_TRACE
   DEFINE CPU1_SDCC_TRACE         = 0
 !endif
+!ifndef FIX_GPT_GUID
+  DEFINE FIX_GPT_GUID            = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -105,6 +108,10 @@
 !if $(CPU1_SDCC_TRACE) == 1
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_CPU1_SDCC_TRACE=1
+!endif
+!if $(FIX_GPT_GUID) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_FIX_GPT_GUID=1
 !endif
 !if $(FADT_NO_S0_IDLE) == 1
 [BuildOptions]

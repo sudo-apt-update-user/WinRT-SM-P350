@@ -672,6 +672,13 @@ PlatformBootManagerAfterConsole (
   //
   EfiBootManagerConnectAll ();
 
+#ifdef SM_P350_FIX_GPT_GUID
+  {
+    extern VOID PlatformFixWinRtGptTypeGuids (VOID);
+    PlatformFixWinRtGptTypeGuids ();
+  }
+#endif
+
   Status = gBS->LocateProtocol (&gEsrtManagementProtocolGuid, NULL,
                   (VOID **)&EsrtManagement);
   if (!EFI_ERROR (Status)) {

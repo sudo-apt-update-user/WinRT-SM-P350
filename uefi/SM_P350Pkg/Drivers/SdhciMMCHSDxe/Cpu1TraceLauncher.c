@@ -298,6 +298,13 @@ SmP350LaunchCpu1SdccTracer (
   UINT32 OldRc   = 0xFFFFFFFFU;
   UINT32 i;
 
+  /* Pick up updated GPT Type GUIDs if GptTypeFix patched them after MMCHS init */
+  InvalidateDataCacheRange ((VOID *)(UINTN)0x80110200U, 128);
+  if (*(volatile UINT32 *)(UINTN)0x80110200U == 0x47505446U) {
+    CopyMem (&mGptCache, (CONST VOID *)(UINTN)0x80110204U, sizeof (mGptCache));
+    CopyMem (&mGptUser,  (CONST VOID *)(UINTN)(0x80110204U + sizeof (mGptCache)), sizeof (mGptUser));
+  }
+
   /* 1. Stage standalone CPU1 payload at 0x80100000 & clear handshake/stack */
   ZeroMem ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, CPU1_REGION_SIZE);
   CopyMem ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, mCpu1TracePayload, sizeof (mCpu1TracePayload));

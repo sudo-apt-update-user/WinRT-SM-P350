@@ -34,6 +34,7 @@
 
 [Sources]
   PlatformBm.c
+  GptTypeFix.c
 
 [Packages]
   MdeModulePkg/MdeModulePkg.dec
@@ -48,6 +49,7 @@
   BaseLib
   BaseMemoryLib
   BootLogoLib
+  CacheMaintenanceLib
   CapsuleLib
   DebugLib
   DevicePathLib
@@ -79,6 +81,7 @@
   gUefiShellFileGuid
 
 [Protocols]
+  gEfiBlockIoProtocolGuid
   gEfiDevicePathProtocolGuid
   gEfiGraphicsOutputProtocolGuid
   gEfiLoadedImageProtocolGuid
