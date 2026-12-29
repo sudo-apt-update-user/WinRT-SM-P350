@@ -2,7 +2,7 @@
 cb7570b74fc33c99afff38c799ac037fabec935fae376768513cc6ca1c8b5e85  uefi-sm-p350-diag-nosdc.img
 d19e20bf9f0089b1b9476d48012ea7eab5a0bd210b66785ed32c8949b283a70e  uefi-sm-p350-diag-ntfslog.img
 045d998de3a999ed602ffb52c5e9ef94f4386a2770d6a7df0a2b0b22802d9e75  uefi-sm-p350-diag-sdc.img
-726fabb16e59dbfae68eed3ced1a3b1fe162775df7086a71318e4aa61b062b15  uefi-sm-p350-fix-gpt-and-boot.img
+9a6f4e62144251074d69d7d9bfda1e338df564e7de4af58c169fea5f530b6504  uefi-sm-p350-fix-gpt-and-boot.img
 53492ff308c4553285264cc00754b675ba5c8dbd27c4dc80d79b35c508c1fdb9  uefi-sm-p350-probe-1bit-pio.img
 975c18e753740c810338ed4bb722ed4dae2cfc00e36fb1d3c7c032382cc15550  uefi-sm-p350-probe-irq156.img
 6767626decc7a9919965381c709e1fa24ff833938ad046d6f83f6bdd06bb692e  uefi-sm-p350-probe-j250f-pnp.img

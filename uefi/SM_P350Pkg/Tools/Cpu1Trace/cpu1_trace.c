@@ -39,8 +39,20 @@ typedef struct {
     uint32_t type_d3;     /* TypeGUID Data4[4..7] */
 } GPT_INFO;
 
+typedef struct {
+    uint32_t magic;       /* "GFIX" = 0x47464958 */
+    uint32_t step;        /* 1..17 fail, 98 already, 99 ok */
+    uint32_t status;      /* EFI_STATUS low 32 */
+    uint32_t cnt_fl;      /* [15:0]=cnt, [23:16]=flags, [31:24]=esp_sub */
+    uint32_t alt_lba;     /* PriHdr->AlternateLBA */
+    uint32_t last_blk;    /* Disk->Media->LastBlock */
+    uint32_t info_a;      /* step-specific A */
+    uint32_t info_b;      /* step-specific B */
+} GFIX_DIAG;
+
 #define SHM_GPT_CACHE   ((const volatile GPT_INFO *)(uintptr_t)(SHM_BASE + 0x40U))
 #define SHM_GPT_USER    ((const volatile GPT_INFO *)(uintptr_t)(SHM_BASE + 0x60U))
+#define SHM_GFIX        ((const volatile GFIX_DIAG *)(uintptr_t)(SHM_BASE + 0x80U))
 
 #define SDCC1_CORE      0x07824000U
 #define SDCC1_HC        0x07824900U
@@ -601,6 +613,36 @@ void cpu1_trace_main(void)
                 } else {
                     draw_line(10U + i, "L- (waiting)", COL_WHITE);
                 }
+            }
+
+            /* L15..L16: GptTypeFix live telemetry */
+            if (SHM_GFIX->magic == 0x47464958U) {
+                uint32_t gst  = SHM_GFIX->step;
+                uint32_t grc  = SHM_GFIX->status;
+                uint32_t gcf  = SHM_GFIX->cnt_fl;
+                uint32_t gcnt = gcf & 0xFFFFU;
+                uint32_t gfl  = (gcf >> 16) & 0xFFU;
+                uint32_t gesp = (gcf >> 24) & 0xFFU;
+                uint32_t gcol = (gst >= 98U) ? COL_GREEN : COL_RED;
+
+                p = line;
+                p = put_str(p, "GF st="); p = put_dec(p, gst, 2);
+                p = put_str(p, " rc="); p = put_hex(p, grc, 8);
+                p = put_str(p, " fl="); p = put_hex(p, gfl, 2);
+                p = put_str(p, " c="); p = put_hex(p, gcnt, 4);
+                p = put_str(p, " alt="); p = put_hex(p, SHM_GFIX->alt_lba, 8);
+                p = put_str(p, " lb="); p = put_hex(p, SHM_GFIX->last_blk, 8);
+                *p = '\0';
+                draw_line(15, line, gcol);
+
+                p = line;
+                p = put_str(p, "GF esp="); p = put_dec(p, gesp, 2);
+                p = put_str(p, " a="); p = put_hex(p, SHM_GFIX->info_a, 8);
+                p = put_str(p, " b="); p = put_hex(p, SHM_GFIX->info_b, 8);
+                *p = '\0';
+                draw_line(16, line, gcol);
+            } else {
+                draw_line(15, "GF (not invoked)", COL_YELLOW);
             }
         }
     }

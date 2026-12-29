@@ -298,11 +298,16 @@ SmP350LaunchCpu1SdccTracer (
   UINT32 OldRc   = 0xFFFFFFFFU;
   UINT32 i;
 
-  /* Pick up updated GPT Type GUIDs if GptTypeFix patched them after MMCHS init */
-  InvalidateDataCacheRange ((VOID *)(UINTN)0x80110200U, 128);
+  /* Pick up updated GPT Type GUIDs & GFIX diagnostics if GptTypeFix ran after MMCHS init */
+  UINT32 GfixDiag[8];
+  ZeroMem (GfixDiag, sizeof (GfixDiag));
+  InvalidateDataCacheRange ((VOID *)(UINTN)0x80110200U, 192);
   if (*(volatile UINT32 *)(UINTN)0x80110200U == 0x47505446U) {
     CopyMem (&mGptCache, (CONST VOID *)(UINTN)0x80110204U, sizeof (mGptCache));
     CopyMem (&mGptUser,  (CONST VOID *)(UINTN)(0x80110204U + sizeof (mGptCache)), sizeof (mGptUser));
+  }
+  if (*(volatile UINT32 *)(UINTN)0x80110260U == 0x47464958U) {
+    CopyMem (GfixDiag, (CONST VOID *)(UINTN)0x80110260U, sizeof (GfixDiag));
   }
 
   /* 1. Stage standalone CPU1 payload at 0x80100000 & clear handshake/stack */
@@ -310,6 +315,7 @@ SmP350LaunchCpu1SdccTracer (
   CopyMem ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, mCpu1TracePayload, sizeof (mCpu1TracePayload));
   CopyMem ((VOID *)(UINTN)(CPU1_SHM_PHYS + 0x40U), &mGptCache, sizeof (mGptCache));
   CopyMem ((VOID *)(UINTN)(CPU1_SHM_PHYS + 0x60U), &mGptUser, sizeof (mGptUser));
+  CopyMem ((VOID *)(UINTN)(CPU1_SHM_PHYS + 0x80U), GfixDiag, sizeof (GfixDiag));
   WriteBackInvalidateDataCacheRange ((VOID *)(UINTN)CPU1_PAYLOAD_PHYS, CPU1_REGION_SIZE);
   MemoryFence ();
 
