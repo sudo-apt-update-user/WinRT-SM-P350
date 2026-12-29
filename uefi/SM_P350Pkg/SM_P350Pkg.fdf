@@ -196,6 +196,8 @@ READ_LOCK_STATUS   = TRUE
   # APQ8016 / SM-P350 Source-Built ACPI 5.0 Tables (UP vs SMP MP Parking)
 !if $(SMP_PARKING) == 1
   INF RuleOverride=ACPITABLE SM_P350Pkg/AcpiTables/AcpiTablesSmp.inf
+!elseif $(GTDT_REV1) == 1
+  INF RuleOverride=ACPITABLE SM_P350Pkg/AcpiTables/AcpiTablesUpJ250f.inf
 !else
   INF RuleOverride=ACPITABLE SM_P350Pkg/AcpiTables/AcpiTablesUp.inf
 !endif

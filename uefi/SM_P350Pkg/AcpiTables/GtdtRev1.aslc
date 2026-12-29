@@ -1,0 +1,33 @@
+/*
+ * Generic Timer Description Table (GTDT) Revision 1 (80 bytes, ACPI 5.0)
+ * for Samsung SM-P350 (APQ8016) running Windows 8.1 RT ARM32.
+ *
+ * Matches the working Samsung J250F (MSM8917) Windows 8.1 RT GTDT:
+ *   - Strict 80-byte ACPI 5.0 Revision 1 structure (no ACPI 5.1 GT Block / QTimer).
+ *   - ARMv7/v8 Architected Timer PPIs (18, 19, 20, 17) with Level-Triggered,
+ *     Active-Low polarity (Flags = 0x02), matching APQ8016 msm8916.dtsi.
+ */
+
+#include "AcpiPlatform.h"
+
+EFI_ACPI_5_0_GENERIC_TIMER_DESCRIPTION_TABLE Gtdt = {
+  ACPI_HEADER_INIT (
+    EFI_ACPI_5_0_GENERIC_TIMER_DESCRIPTION_TABLE_SIGNATURE,
+    EFI_ACPI_5_0_GENERIC_TIMER_DESCRIPTION_TABLE,
+    EFI_ACPI_5_0_GENERIC_TIMER_DESCRIPTION_TABLE_REVISION
+  ),
+  0,                                                       // PhysicalAddress (unused)
+  0,                                                       // GlobalFlags
+  APQ8016_GSIV_TIMER_SEC,                                  // SecurePL1TimerGSIV (18)
+  EFI_ACPI_5_0_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY,   // SecurePL1TimerFlags (0x02: Level, Active-Low)
+  APQ8016_GSIV_TIMER_NS,                                   // NonSecurePL1TimerGSIV (19)
+  EFI_ACPI_5_0_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY,   // NonSecurePL1TimerFlags (0x02)
+  APQ8016_GSIV_TIMER_VIRT,                                 // VirtualTimerGSIV (20)
+  EFI_ACPI_5_0_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY,   // VirtualTimerFlags (0x02)
+  APQ8016_GSIV_TIMER_HYP,                                  // NonSecurePL2TimerGSIV (17)
+  EFI_ACPI_5_0_GTDT_TIMER_FLAG_TIMER_INTERRUPT_POLARITY    // NonSecurePL2TimerFlags (0x02)
+};
+
+STATIC_ASSERT (sizeof (Gtdt) == 80, "ACPI 5.0 GTDT Rev 1 must be 80 bytes");
+
+VOID * CONST ReferenceAcpiTable = &Gtdt;

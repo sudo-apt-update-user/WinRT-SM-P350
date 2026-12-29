@@ -22,7 +22,11 @@ SM_P350_MADT_UP Madt = {
       SM_P350_MADT_UP,
       EFI_ACPI_5_0_MULTIPLE_APIC_DESCRIPTION_TABLE_REVISION
     ),
+#ifdef SM_P350_MADT_J250F
+    0,                         // LocalApicAddress (0 on ARMv7 per J250F Win8.1 RT)
+#else
     (UINT32)APQ8016_GICC_BASE, // LocalApicAddress (GICC on ARMv7 ACPI 5.0)
+#endif
     0                          // Flags
   },
   {
@@ -34,9 +38,15 @@ SM_P350_MADT_UP Madt = {
       0,                          // GicId (CPU Interface Number)
       0,                          // AcpiProcessorUid
       EFI_ACPI_5_0_GIC_ENABLED,   // Flags
+#ifdef SM_P350_MADT_J250F
+      0,                          // ParkingProtocolVersion (0 on boot CPU0)
+      0,                          // PerformanceInterruptGsiv
+      0,                          // ParkedAddress
+#else
       1,                          // ParkingProtocolVersion
       APQ8016_GSIV_PMU,           // PerformanceInterruptGsiv (23)
       SM_P350_MP_PARK_CPU0,       // ParkedAddress
+#endif
       APQ8016_GICC_BASE           // PhysicalBaseAddress
     }
   },

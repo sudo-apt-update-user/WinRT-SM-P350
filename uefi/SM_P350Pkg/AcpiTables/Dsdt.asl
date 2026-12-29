@@ -120,12 +120,15 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
             Name (_HID, "QCOM2466")
             Name (_CID, "ACPIQCOM2466")
 #else
-            Name (_HID, "PNP0D40")
+            Name (_HID, EisaId ("PNP0D40"))
 #endif
-            Name (_UID, 0)
 #ifdef SM_P350_DIAG_NOSDC
             Method (_STA, 0, NotSerialized) { Return (0x00) }
+#else
+            Name (_STA, 0x0F)
 #endif
+            Name (_UID, Zero)
+            Name (_CCA, Zero)
             Method (_CRS, 0, NotSerialized)
             {
                 Name (RBUF, ResourceTemplate ()
@@ -146,8 +149,8 @@ DefinitionBlock ("DSDT.aml", "DSDT", 2, "SAMSNG", "SMP350  ", 0x00000001)
 #ifndef SM_P350_SDC_NO_EMMC
             Device (EMMC)
             {
-                Method (_ADR, 0, NotSerialized) { Return (0x08) }
-                Method (_RMV, 0, NotSerialized) { Return (0x00) }
+                Name (_ADR, 0x00000008)
+                Method (_RMV, 0, NotSerialized) { Return (Zero) }
             }
 #endif
         }

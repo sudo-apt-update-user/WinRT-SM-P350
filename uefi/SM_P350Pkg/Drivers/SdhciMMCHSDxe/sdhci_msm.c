@@ -947,10 +947,12 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 	/* 3. Acknowledge any pending PWRCTL status prior to SDHCI reset */
 	sdhci_clear_power_ctrl_irq(msm);
 
-	/* 4. Ensure pure SDHCI host-controller mode (preserving FF_CLK_SW_RST_DIS) and issue SDHCI_RESET_ALL */
+	/* 4. Ensure pure SDHCI host-controller mode (preserving FF_CLK_SW_RST_DIS) */
 	writel(SDHCI_HC_MODE_EN | (1U << FF_CLK_SW_RST_DIS_START), pwrctl_base + SDCC_MCI_HC_MODE);
 	MemoryFence();
 
+#ifndef SM_P350_SDC_J250F_HANDOFF
+	/* Issue SDHCI_RESET_ALL unless J250F no-reset handoff mode is requested */
 	REG_WRITE8(host, SDHCI_SOFT_RESET, SDHCI_RESET_REG);
 	MemoryFence();
 	for (timeout = 1000; timeout > 0; timeout--) {
@@ -958,8 +960,11 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			break;
 		MicroSecondDelay(10);
 	}
+#else
+	(void)timeout;
+#endif
 
-	/* 5. Keep PWRCTL masked and clear any BUS_OFF latched by RESET_ALL */
+	/* 5. Keep PWRCTL masked and clear any pending PWRCTL status */
 	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
 	sdhci_clear_power_ctrl_irq(msm);
 	writel(0x0, pwrctl_base + SDCC_HC_PWRCTL_MASK_REG);
@@ -980,6 +985,11 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			          SDHCI_3_0_VOL_MASK |
 			          SDHCI_3_3_VOL_MASK |
 			          SDHCI_BLK_LEN_MASK);
+#ifdef SM_P350_SDC_J250F_HANDOFF
+			/* Match J250F CAPS0: SLOT_TYPE=00, 1.8V, 8-bit, HS, ADMA2, 32-bit DMA */
+			caps |= SDHCI_1_8_VOL_MASK |
+			        SDHCI_8BIT_WIDTH_MASK;
+#else
 			caps |= SDHCI_SLOT_TYPE_EMBEDDED |
 #ifdef SM_P350_SDC_CAPS_18V
 			        SDHCI_1_8_VOL_MASK |
@@ -987,6 +997,7 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			        SDHCI_3_0_VOL_MASK |
 #endif
 			        SDHCI_8BIT_WIDTH_MASK;
+#endif
 #ifdef SM_P350_SDC_NO_8BIT
 			caps &= ~SDHCI_8BIT_WIDTH_MASK;
 #endif

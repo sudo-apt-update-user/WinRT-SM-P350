@@ -26,8 +26,15 @@ EFI_ACPI_5_0_FIXED_ACPI_DESCRIPTION_TABLE Fadt = {
   0, 0, 0, 0, 0, 0, 0, 0, 0,                      // PLvl2Lat..Century (9 fields)
   0,                                              // IaPcBootArch
   EFI_ACPI_RESERVED_BYTE,                         // Reserved1
+#ifdef SM_P350_FADT_NO_S0_IDLE
+  EFI_ACPI_5_0_WBINVD |
+  EFI_ACPI_5_0_PWR_BUTTON |
+  EFI_ACPI_5_0_SLP_BUTTON |
+  EFI_ACPI_5_0_HW_REDUCED_ACPI,                   // Flags (0x00100031: no AOAC / S0 idle)
+#else
   EFI_ACPI_5_0_HW_REDUCED_ACPI |
   EFI_ACPI_5_0_LOW_POWER_S0_IDLE_CAPABLE,         // Flags (0x00300000)
+#endif
   { 0, 0, 0, 0, 0 },                              // ResetReg
   0,                                              // ResetValue
   { EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE, EFI_ACPI_RESERVED_BYTE }, // Reserved2 (ArmBootArch=0)

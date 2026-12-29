@@ -50,6 +50,18 @@
 !ifndef SDC_IRQ_156
   DEFINE SDC_IRQ_156             = 0
 !endif
+!ifndef FADT_NO_S0_IDLE
+  DEFINE FADT_NO_S0_IDLE         = 0
+!endif
+!ifndef GTDT_REV1
+  DEFINE GTDT_REV1               = 0
+!endif
+!ifndef MADT_J250F
+  DEFINE MADT_J250F              = 0
+!endif
+!ifndef SDC_J250F_HANDOFF
+  DEFINE SDC_J250F_HANDOFF       = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -82,6 +94,20 @@
 !if $(SDC_CAPS_18V) == 1
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_CAPS_18V=1
+!endif
+!if $(SDC_J250F_HANDOFF) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_J250F_HANDOFF=1
+!endif
+!if $(FADT_NO_S0_IDLE) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_FADT_NO_S0_IDLE=1
+  GCC:*_*_*_ASLCC_FLAGS = -DSM_P350_FADT_NO_S0_IDLE=1
+!endif
+!if $(MADT_J250F) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_MADT_J250F=1
+  GCC:*_*_*_ASLCC_FLAGS = -DSM_P350_MADT_J250F=1
 !endif
 !if $(DIAG_NOSDC) == 1
 [BuildOptions]
@@ -449,6 +475,8 @@
   MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
 !if $(SMP_PARKING) == 1
   SM_P350Pkg/AcpiTables/AcpiTablesSmp.inf
+!elseif $(GTDT_REV1) == 1
+  SM_P350Pkg/AcpiTables/AcpiTablesUpJ250f.inf
 !else
   SM_P350Pkg/AcpiTables/AcpiTablesUp.inf
 !endif
