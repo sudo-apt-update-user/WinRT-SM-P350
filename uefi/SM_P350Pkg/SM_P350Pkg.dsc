@@ -62,6 +62,9 @@
 !ifndef SDC_J250F_HANDOFF
   DEFINE SDC_J250F_HANDOFF       = 0
 !endif
+!ifndef CPU1_SDCC_TRACE
+  DEFINE CPU1_SDCC_TRACE         = 0
+!endif
 !if $(SMP_PARKING) == 1
   OUTPUT_DIRECTORY               = Build/$(PLATFORM_NAME)-SMP
 !else
@@ -98,6 +101,10 @@
 !if $(SDC_J250F_HANDOFF) == 1
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_J250F_HANDOFF=1
+!endif
+!if $(CPU1_SDCC_TRACE) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_CPU1_SDCC_TRACE=1
 !endif
 !if $(FADT_NO_S0_IDLE) == 1
 [BuildOptions]

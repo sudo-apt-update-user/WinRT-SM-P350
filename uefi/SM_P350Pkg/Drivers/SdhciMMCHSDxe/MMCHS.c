@@ -368,6 +368,13 @@ VOID EFIAPI MMCHSExitBsUninit(IN EFI_EVENT Event, IN VOID *Context)
 
     MemoryFence();
   }
+
+#ifdef SM_P350_CPU1_SDCC_TRACE
+  {
+    extern VOID SmP350LaunchCpu1SdccTracer (VOID);
+    SmP350LaunchCpu1SdccTracer ();
+  }
+#endif
 }
 
 EFI_STATUS

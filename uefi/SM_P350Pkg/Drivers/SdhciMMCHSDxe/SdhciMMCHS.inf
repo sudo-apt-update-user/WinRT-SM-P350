@@ -12,6 +12,7 @@
   mmc_sdhci.c
   sdhci.c
   sdhci_msm.c
+  Cpu1TraceLauncher.c
 
 [Packages]
   MdePkg/MdePkg.dec
@@ -23,6 +24,7 @@
   UefiLib
   UefiDriverEntryPoint
   ArmLib
+  ArmSmcLib
   IoLib
   TimerLib
   LcmLib

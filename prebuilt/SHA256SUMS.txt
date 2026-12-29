@@ -2,6 +2,7 @@
 0829761c1cdc8eab0b17291ec43fed98b6ba65dd3bac5e9f6a2ef33351054cb0  uefi-sm-p350-smp-debug.img
 19350cd8e982162fb577854b1c3eac360c4e5b78d877a3c71e30784a3781475b  uefi-sm-p350-smp-debug-odin-boot.tar
 1d911888d4c46817fa85680c7e4df6d2ab23dca279ec885cd61f7eb76a7706d6  uefi-sm-p350-test-qcom2466-18v.img
+21dfe265c452b99b1dd1419c57062f64c2c3809191576eacabcc257d5efa35c7  uefi-sm-p350-trace-cpu1.img
 3543e6c534b4a830e92baa5e477b3502d979550faab5ba3009f7dcaf14e3f0a5  uefi-sm-p350-up-debug.img
 36238990a5053d0d2c8c1cda7e0b10edaf1edb91d7289c185683f86e7e0b7cca  uefi-sm-p350-test-qcom2466.img
 3d52e3f99e18afd98cb78af9accea69a51cc32a1b86fb64787bc6ec47457b0cb  lk2nd-sm-p350-odin-boot.tar
