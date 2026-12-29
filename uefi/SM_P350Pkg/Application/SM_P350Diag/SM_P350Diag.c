@@ -1837,14 +1837,21 @@ InspectWindowsNtfsBootLogs (
     }
   }
 
-  if (IsMmioMapped (APQ8016_SDC1_HC_BASE)) {
+  {
+    UINT32 PreC1 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U);
+    UINT32 PreC2 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U);
+    UINT32 RstUs = 0;
+    UINT32 PostC1, PostC2;
+    MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x11CU, 0x422CC8B2U);
+    MmioWrite32 (APQ8016_SDC1_HC_BASE + 0x120U, 0x00000000U);
+    MemoryFence ();
+    DiagDoResetMask (0x01U, &RstUs);
+    PostC1 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U);
+    PostC2 = MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U);
     Print (
-      L"[7] SDC1 CAPS1=%08x CAPS2=%08x  (Foto -> Power+Vol- para reiniciar)\n",
-      MmioRead32 (APQ8016_SDC1_HC_BASE + 0x40U),
-      MmioRead32 (APQ8016_SDC1_HC_BASE + 0x44U)
+      L"[7] SDC1 PRE(%08x,%08x) POST-RST(%08x,%08x) (Power+Vol-)\n",
+      PreC1, PreC2, PostC1, PostC2
     );
-  } else {
-    Print (L"[7] Done (non-APQ8016 host).\n");
   }
 
   if (TailBuf != NULL) {

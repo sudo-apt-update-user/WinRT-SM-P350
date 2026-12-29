@@ -26,8 +26,14 @@
 !ifndef DIAG_SDC
   DEFINE DIAG_SDC                = 0
 !endif
+!ifndef DIAG_NTFSLOG
+  DEFINE DIAG_NTFSLOG            = 0
+!endif
 !ifndef SDC_PIO_SAFE
   DEFINE SDC_PIO_SAFE            = 0
+!endif
+!ifndef SDC_NO_8BIT
+  DEFINE SDC_NO_8BIT             = 0
 !endif
 !ifndef DIAG_NOSDC
   DEFINE DIAG_NOSDC              = 0
@@ -61,9 +67,17 @@
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_DIAG_SDC=1
 !endif
+!if $(DIAG_NTFSLOG) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_DIAG_NTFSLOG=1
+!endif
 !if $(SDC_PIO_SAFE) == 1
 [BuildOptions]
   GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_PIO_SAFE=1
+!endif
+!if $(SDC_NO_8BIT) == 1
+[BuildOptions]
+  GCC:*_*_*_CC_FLAGS = -DSM_P350_SDC_NO_8BIT=1
 !endif
 !if $(SDC_CAPS_18V) == 1
 [BuildOptions]

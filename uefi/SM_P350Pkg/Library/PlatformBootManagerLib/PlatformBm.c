@@ -430,7 +430,7 @@ PlatformRegisterFvBootOptionWithData (
                   );
 
   if (OptionIndex == -1) {
-#ifdef SM_P350_DIAG_SDC
+#if defined(SM_P350_DIAG_SDC) || defined(SM_P350_DIAG_NTFSLOG)
     Status = EfiBootManagerAddLoadOptionVariable (&NewOption, 0);
 #else
     Status = EfiBootManagerAddLoadOptionVariable (&NewOption, MAX_UINTN);
@@ -446,7 +446,7 @@ PlatformRegisterFvBootOptionWithData (
   return OptionIndex;
 }
 
-#ifndef SM_P350_DIAG_SDC
+#if !defined(SM_P350_DIAG_SDC) && !defined(SM_P350_DIAG_NTFSLOG)
 STATIC
 VOID
 PlatformRegisterWindowsEspBootOption (
@@ -534,6 +534,8 @@ PlatformRegisterOptionsAndKeys (
 {
 #ifdef SM_P350_DIAG_SDC
   STATIC CHAR16 PauseArg[] = L"--sdc-xray --pause";
+#elif defined(SM_P350_DIAG_NTFSLOG)
+  STATIC CHAR16 PauseArg[] = L"--ntfs-log --pause";
 #else
   STATIC CHAR16 PauseArg[] = L"--pause";
 #endif
@@ -679,14 +681,14 @@ PlatformBootManagerAfterConsole (
   if (GetBootModeHob() == BOOT_ON_FLASH_UPDATE) {
     DEBUG((DEBUG_INFO, "ProcessCapsules After EndOfDxe ......\n"));
     Status = ProcessCapsules ();
-    DEBUG((DEBUG_INFO, "ProcessCapsules returned %r\n", Status));
+    DEBUG ((DEBUG_INFO, "ProcessCapsules returned %r\n", Status));
   }
 
   EfiBootManagerRefreshAllBootOption (); //Allow to boot to OS if present
 
   // Register diagnostic tool + UEFI Shell first, then place any discovered Windows ESP at index 0
   PlatformRegisterOptionsAndKeys ();
-#ifndef SM_P350_DIAG_SDC
+#if !defined(SM_P350_DIAG_SDC) && !defined(SM_P350_DIAG_NTFSLOG)
   PlatformRegisterWindowsEspBootOption ();
 #endif
 }

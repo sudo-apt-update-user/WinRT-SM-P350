@@ -987,6 +987,9 @@ void sdhci_msm_exit_bs_prepare(struct sdhci_host *host)
 			        SDHCI_3_0_VOL_MASK |
 #endif
 			        SDHCI_8BIT_WIDTH_MASK;
+#ifdef SM_P350_SDC_NO_8BIT
+			caps &= ~SDHCI_8BIT_WIDTH_MASK;
+#endif
 #ifdef SM_P350_SDC_PIO_SAFE
 			caps &= ~(SDHCI_BLK_ADMA_MASK |
 			          SDHCI_CAPS1_SDMA_MASK |
